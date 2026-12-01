@@ -8,10 +8,12 @@ import {
   bookDetailSchema,
   bookListResponseSchema,
   languageName,
+  searchResponseSchema,
   type BookDetail,
   type BookListQuery,
   type BookSummary,
   type Cover,
+  type SearchResponse,
 } from '@booknearbuy/shared';
 import type { z } from 'zod';
 import { getWork } from './catalogue';
@@ -20,11 +22,15 @@ import type { SampleWork } from '../fixtures/sample-data';
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
 /** A failed or slow API must not break the page: callers get null and fall back. */
-async function fetchJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
+async function fetchJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  cache: { revalidate: number } = { revalidate: 300 },
+): Promise<T | null> {
   try {
     const response = await fetch(`${API_URL}/api/v1${path}`, {
-      // Catalogue data changes slowly; reuse an answer for five minutes.
-      next: { revalidate: 300 },
+      // Catalogue data changes slowly; by default reuse an answer for five minutes.
+      next: cache,
       signal: AbortSignal.timeout(3_000),
     });
     if (response.status === 404) return null;
@@ -164,4 +170,24 @@ export function bookAgeLabel(book: {
   return book.ageFrom === book.ageTo
     ? `Age ${book.ageFrom}`
     : `Ages ${book.ageFrom} to ${book.ageTo}`;
+}
+
+export interface SearchParams {
+  q: string;
+  age?: number;
+  kind?: string;
+  language?: string;
+  schoolClass?: number;
+  page: number;
+}
+
+/** Real search through the API, or null when it cannot be reached (the page then falls back). */
+export async function searchCatalogue(params: SearchParams): Promise<SearchResponse | null> {
+  const query = new URLSearchParams({ q: params.q, page: String(params.page), pageSize: '20' });
+  for (const key of ['age', 'kind', 'language', 'schoolClass'] as const) {
+    const value = params[key];
+    if (value !== undefined) query.set(key, String(value));
+  }
+  // Search answers are cached in Redis by the API; the page itself asks every time.
+  return fetchJson(`/search?${query}`, searchResponseSchema, { revalidate: 0 });
 }

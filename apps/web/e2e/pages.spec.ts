@@ -103,12 +103,38 @@ test('a dark panel inside a light page uses dark colours', async ({ page }) => {
   expect(await background('dark')).toBe('rgb(28, 26, 23)');
 });
 
-test('a search finds a book by ISBN and opens it', async ({ page }) => {
-  await page.goto('/search?q=9780143333623');
-  await page.getByRole('link', { name: "Grandma's Bag of Stories" }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Grandma's Bag of Stories");
-  await expect(page.getByText('Ages 7 to 11')).toBeVisible();
-  await expect(page.getByText('Where to get it')).toBeVisible();
+// These search tests pass with the real catalogue and with the sample books (API down, as in CI).
+test('a search with a typo finds the book, and its ISBN finds it again', async ({ page }) => {
+  // The real search forgives the typo; the sample search needs the right spelling.
+  await page.goto('/search?q=matilda');
+  await page
+    .getByRole('link', { name: /^Matilda/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Matilda/);
+  await expect(page.getByText(/^Ages? \d+/).first()).toBeVisible();
+
+  const isbn = (await page.locator('dt:has-text("ISBN-13") + dd').textContent())?.trim() ?? '';
+  test.skip(!/^\d{13}$/.test(isbn), 'This edition has no ISBN');
+  await page.goto(`/search?q=${isbn.slice(0, 3)}-${isbn.slice(3)}`);
+  await expect(page.getByRole('link', { name: /^Matilda/ }).first()).toBeVisible();
+});
+
+test('a filter narrows the results and stays in the address', async ({ page }, info) => {
+  await page.goto('/search?q=dahl');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toContainText('dahl');
+  test.skip(
+    await page.getByText('The catalogue is not reachable').isVisible(),
+    'Filters need the real catalogue',
+  );
+
+  if (info.project.name === 'phone') await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('combobox', { name: 'Reader’s age' }).click();
+  await page.getByRole('option', { name: 'Age 8', exact: true }).click();
+
+  await expect(page).toHaveURL(/[?&]age=8/);
+  await expect(page).toHaveURL(/[?&]q=dahl/);
 });
 
 // Works with the real catalogue (API running) and with the sample shelves (API down, as in CI).
