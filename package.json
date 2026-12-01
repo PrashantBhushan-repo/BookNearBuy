@@ -20,7 +20,9 @@
     "infra:down": "docker compose down",
     "db:migrate": "turbo run db:migrate --filter=@booknearbuy/server",
     "db:generate": "pnpm --filter @booknearbuy/server db:generate",
-    "db:studio": "pnpm --filter @booknearbuy/server db:studio"
+    "db:studio": "pnpm --filter @booknearbuy/server db:studio",
+    "catalogue": "node scripts/catalog.mjs",
+    "catalogue:ncert-csv": "node scripts/build-ncert-csv.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
