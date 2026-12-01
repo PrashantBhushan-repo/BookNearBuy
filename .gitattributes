@@ -1,0 +1,5 @@
+# Use LF everywhere so SQL, shell and Docker files behave the same on Windows and Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary

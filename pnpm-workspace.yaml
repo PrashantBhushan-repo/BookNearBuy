@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+  - services/*
+
+# Install scripts run third-party code, so each one is allowed or refused by name.
+allowBuilds:
+  # needed: fetches the platform binary used by drizzle-kit
+  esbuild: true
+  # optional: image processing used by Next.js
+  sharp: true
+  # not needed: optional native speed-ups used only by test tooling
+  cpu-features: false
+  ssh2: false
+  protobufjs: false
+  msgpackr-extract: false

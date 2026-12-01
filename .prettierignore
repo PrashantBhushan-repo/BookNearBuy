@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+**/dist
+**/.next
+**/.turbo
+**/.venv
+**/next-env.d.ts
+packages/server/drizzle
+*.md
+.claude

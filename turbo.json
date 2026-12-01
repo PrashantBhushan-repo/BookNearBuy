@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "eslint.config.mjs"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/postgres/**"],
+      "passThroughEnv": ["DOCKER_HOST", "TESTCONTAINERS_*", "UV_*"]
+    },
+    "lint": {
+      "passThroughEnv": ["UV_*"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["UV_*"]
+    },
+    "db:migrate": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL"]
+    }
+  }
+}
