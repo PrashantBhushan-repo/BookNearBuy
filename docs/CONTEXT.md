@@ -80,8 +80,8 @@ PostgreSQL for nearly all data.
   Sans; index-card provider results; dark theme "Night reading". Full rules go to `docs/DESIGN.md` in F2.
 
 ## Stage checklist
-- [ ] F1 Repo, Docker, DB setup
-- [ ] F2 Design system and app shell
+- [x] F1 Repo, Docker, DB setup (done 2026-12-02, CI green)
+- [x] F2 Design system and app shell (built 2026-12-02; CI pending push)
 - [ ] F3 Book catalogue and import
 - [ ] F4 Search
 - [ ] F5 Users, onboarding, activity events
@@ -197,4 +197,12 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   modular monolith fits NestJS modules + DI, workers reuse services via DI, easier testing, portfolio value.
 - 2026-12-01: Stage F1 built. SeaweedFS replaces MinIO (official MinIO images removed in Sept 2026);
   added `packages/server` (config, DB + migrations, Redis) shared by API and worker; TypeScript 6,
-  ESLint 10, PostGIS 16-3.6 image. Details in `docs/LEARNINGS.md`. CI still needs a GitHub remote.
+  ESLint 10, PostGIS 16-3.6 image. Details in `docs/LEARNINGS.md`.
+- 2026-12-02: F1 committed and pushed to GitHub (`PrashantBhushan-repo/BookNearBuy`); CI passed. Starting F2.
+- 2026-12-02: **Audience narrowed to children aged 6 to 14** (owner decision). All books, seed data,
+  shelves and copy are children's books with a reading age. Onboarding asks age or class, school
+  board, reading level, language and genres instead of field of study and competitive exams.
+  Accounts will belong to a parent or guardian with child profiles (DPDP Act 2023: verifiable
+  parental consent, no tracking or targeted ads aimed at children); check this when designing
+  F5 (auth) and the R stages (events and recommendations). F2 sample data switched to real
+  children's books, each ISBN checked on Open Library.

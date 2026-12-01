@@ -4,9 +4,14 @@
 > Read it, `docs/STATUS.md` and `docs/LEARNINGS.md` at the start of every session.
 
 ## What we are building
-BookNearBuy helps readers in India find a book and get it the nearest, cheapest way.
-1. **Recommendations (Part 1):** the home page shows books chosen for this user from their
-   searches, book views, clicks, saves, onboarding interests (field of study, exams, genres)
+BookNearBuy helps children in India aged **6 to 14** (school classes 1 to 9) find a book and get
+it the nearest, cheapest way. Every book in the catalogue, the seed data and the UI copy is a
+children's book for that age range: story books, school textbooks and guides, reference and
+activity books, in English, Hindi and regional languages. Parents and teachers usually search on a
+child's behalf, so write for them as well as for the child.
+1. **Recommendations (Part 1):** the home page shows books chosen for this child from their
+   searches, book views, clicks, saves, onboarding interests (age or class, school board,
+   reading level, language, genres, Olympiads and similar school exams)
    and what is popular and available near them.
 2. **Near Buy (Part 2):** the user searches by title, author, ISBN or edition, opens a book,
    and sees every provider that has it: libraries (borrow), bookstores (new), book stalls (used),
@@ -16,6 +21,14 @@ BookNearBuy helps readers in India find a book and get it the nearest, cheapest 
 
 BookNearBuy is NOT a store. It never takes payment, manages orders or delivers books.
 It discovers, compares and redirects.
+
+### Rules that come from the age range
+- Every book has a reading age (`ageFrom`, `ageTo` within 6 to 14). Search, shelves and
+  recommendations never show a book outside the child's age range.
+- Children's personal data is protected by India's DPDP Act 2023: accounts belong to a parent or
+  guardian (verifiable consent), with child profiles under them; no behavioural tracking or
+  targeted advertising aimed at children. Design auth (F5) and events/recommendations (R stages)
+  around this; confirm the details of the Act and its rules before building them.
 
 ## Owner and goal
 Built by Prashant (B.Tech CSE, NIT Nagpur) as a learning project and a production-grade portfolio
