@@ -1,0 +1,24 @@
+import { DEFAULT_JOB_OPTIONS, type WorkerEnv } from '@booknearbuy/server';
+import { SYSTEM_QUEUE } from '@booknearbuy/shared';
+import { BullModule } from '@nestjs/bullmq';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { HeartbeatScheduler } from './system/heartbeat.scheduler.js';
+import { SystemProcessor } from './system/system.processor.js';
+import { WORKER_ENV } from './worker-env.js';
+
+@Module({})
+export class WorkerModule {
+  static forRoot(env: WorkerEnv): DynamicModule {
+    return {
+      module: WorkerModule,
+      imports: [
+        BullModule.forRoot({
+          connection: { url: env.REDIS_URL },
+          defaultJobOptions: DEFAULT_JOB_OPTIONS,
+        }),
+        BullModule.registerQueue({ name: SYSTEM_QUEUE }),
+      ],
+      providers: [{ provide: WORKER_ENV, useValue: env }, HeartbeatScheduler, SystemProcessor],
+    };
+  }
+}
