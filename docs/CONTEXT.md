@@ -81,8 +81,8 @@ PostgreSQL for nearly all data.
 
 ## Stage checklist
 - [x] F1 Repo, Docker, DB setup (done 2026-12-02, CI green)
-- [x] F2 Design system and app shell (built 2026-12-02; CI pending push)
-- [ ] F3 Book catalogue and import
+- [x] F2 Design system and app shell (done 2026-12-02, CI green)
+- [x] F3 Book catalogue and import (built 2026-12-02; CI pending push)
 - [ ] F4 Search
 - [ ] F5 Users, onboarding, activity events
 - [ ] R1 Training data and eval harness
@@ -206,3 +206,6 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   parental consent, no tracking or targeted ads aimed at children); check this when designing
   F5 (auth) and the R stages (events and recommendations). F2 sample data switched to real
   children's books, each ISBN checked on Open Library.
+- 2026-12-02: F2 pushed, CI green. F3 built: 6,558 children's books (Open Library seed plus 906
+  NCERT textbooks), covers copied to our storage, reading-age rules that exclude mature topics, a
+  `reprocess` job, admin routes behind `ADMIN_API_TOKEN`. Sources in `docs/DATA_SOURCES.md`.

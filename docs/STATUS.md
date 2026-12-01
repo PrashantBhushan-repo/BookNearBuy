@@ -1,48 +1,62 @@
 # BookNearBuy: status
 
 ## Current stage
-**F2 (design system and app shell): built and verified locally on 2026-12-02.**
-F1 is done (CI green 2026-12-02). Next stage: F3 (book catalogue and import).
+**F3 (book catalogue and import): built and verified locally on 2026-12-02.** CI pending push.
+F1 and F2 are done (CI green 2026-12-02). Next stage: F4 (search).
 
 Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading age.
 
 ## What exists
 | Part | What it does now |
 |---|---|
-| `apps/web` | App shell and preview screens on **sample data**: home shelves, search, book page with offers, provider portal, admin, `/design` reference. `/status` shows API, DB and Redis health |
-| `apps/api` | NestJS + Fastify; `GET /api/v1/health` (200 when all ok, 503 when degraded) |
-| `apps/worker` | NestJS (no HTTP) + BullMQ; processes a heartbeat job on queue `system` |
+| `apps/web` | Home shelves and book pages read the **real catalogue** through the API (sample books if the API is down). Search, shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
+| `apps/api` | NestJS + Fastify. Public: `GET /api/v1/health`, `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`. Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
+| `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Heartbeat on `system` |
 | `services/ml` | FastAPI; `GET /health` |
-| `packages/shared` | Zod schemas and types used by web, API and worker |
-| `packages/server` | Env validation, database client and migrations, Redis client, health checks, queue defaults, test containers |
+| `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
+| `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
 | `services/mock-partners` | Placeholder (N4, N5) |
-| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent; table `app_meta` |
+| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `app_meta`. The database refuses reading ages outside 6 to 14 |
+| Catalogue (local, 2026-12-02) | 6,558 children's books: 5,652 from Open Library, 906 NCERT textbooks (classes 1 to 9, 23 languages); 6,607 editions, 3,912 authors. Covers were still downloading at the time of writing |
+| `seed/catalog/` | `ncert-textbooks.csv`, built by `scripts/build-ncert-csv.mjs` |
 | CI | `.github/workflows/ci.yml`: format, lint, type-check, tests, build, then Playwright + axe |
+
+Where the data comes from, and the rules we follow for each source: `docs/DATA_SOURCES.md`.
 
 ## First-time setup
 Needs Node 24, Docker Desktop (running), pnpm 12 (`npm i -g pnpm@12`) and uv
 (`winget install astral-sh.uv`). Open a **new terminal** after installing uv so it is on PATH.
 
 ```powershell
-Copy-Item .env.example .env     # skip if .env exists
+Copy-Item .env.example .env     # skip if .env exists; it needs ADMIN_API_TOKEN (F3)
 pnpm install
 docker compose up -d --wait     # first run builds the Postgres image
 pnpm db:migrate
 pnpm dev                        # web, api, worker, ml
 ```
 
-To see only the screens (no Docker needed): `pnpm --filter ./apps/web dev`.
+To see only the screens (no Docker needed): `pnpm --filter ./apps/web dev` (sample books).
+
+### Filling the catalogue (once, with `pnpm dev` running)
+```powershell
+pnpm catalogue csv seed/catalog/ncert-textbooks.csv "NCERT textbooks"   # a few seconds
+pnpm catalogue seed 5000        # about 90 Open Library pages: books in minutes, covers over ~2 hours
+pnpm catalogue status           # progress of each import
+pnpm catalogue failed catalog   # jobs that failed every retry (also catalog-covers, system)
+pnpm catalogue reprocess        # after changing an age or language rule: re-check saved answers
+```
 
 ## Addresses
 | Service | Address |
 |---|---|
 | Web | http://localhost:3000 (design reference at `/design`) |
 | API health | http://127.0.0.1:3001/api/v1/health |
+| Books API | http://127.0.0.1:3001/api/v1/books?age=8 |
 | ML health | http://127.0.0.1:8000/health (docs at `/docs`) |
 | Adminer | http://localhost:8080 (server `postgres`, user and database `booknearbuy`, password from `.env`) |
 | Postgres / Redis | 127.0.0.1:5432 / 127.0.0.1:6379 |
-| S3 (SeaweedFS) | http://127.0.0.1:8333, bucket `booknearbuy` |
+| S3 (SeaweedFS) | http://127.0.0.1:8333, bucket `booknearbuy` (covers under `covers/`, raw answers under `raw/`) |
 
 ## Commands
 | Command | Does |
@@ -51,37 +65,51 @@ To see only the screens (no Docker needed): `pnpm --filter ./apps/web dev`.
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Checks and production build |
 | `pnpm format` | Prettier |
 | `pnpm e2e` | Playwright + axe on every page (build the web app first); screenshots in `apps/web/e2e/screenshots/` |
+| `pnpm catalogue <command>` | Start and watch catalogue imports (see above) |
+| `pnpm catalogue:ncert-csv` | Rebuild the NCERT CSV from NCERT's site (one request) |
 | `pnpm db:generate` | New migration after editing `packages/server/src/db/schema.ts` |
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:studio` | Browse the database |
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose down -v` | Stop and **delete all local data** |
 
+## Verified on 2026-12-02 (F3)
+- Tests pass: shared 9, server 25 (real Postgres), worker 20 (real Postgres and a fake Open
+  Library server), API 18 (real Postgres and Redis), UI 57, web 12. Lint, type-check, build pass.
+- Playwright: 47 checks pass with the API running (real books) and with it unreachable (sample
+  fallback, as in CI).
+- Real run: NCERT CSV 906 of 906 added. Seed: 89 pages; 2 failed after 5 tries (Open Library
+  answered 500 on deep pages of ISBN-prefix searches; those queries were shortened) and show in
+  the failed-jobs list.
+- Looking at the first shelves found teen novels, one about self-harm, labelled 8 to 12. The
+  rules were fixed (mature topics excluded, teen signs give 12 to 14) and the saved answers were
+  reprocessed: 192 books removed, teen novels moved to 12 to 14. Screenshots of home, a real book
+  page and an NCERT page reviewed.
+
 ## Verified on 2026-12-02 (F2)
 - Unit tests (UI 57, web 12), lint, type-check and production build pass.
 - Playwright: 45 checks pass: every page in light and dark, on phone and desktop, with no axe
   (WCAG 2.1 AA) violations, no sideways scroll and no console errors.
-- Sample book ISBNs checked on Open Library; screenshots of home and book pages reviewed.
 
 ## Verified on 2026-12-01 (F1)
 - All four containers healthy; extensions and `app_meta` present.
-- `pnpm dev`: web showed "API ok, DB ok, Redis ok"; ML health ok; heartbeat processed.
 - Stopping Redis or Postgres was reported on the page (HTTP 503) and recovered without restarting apps.
-- S3 upload, read and delete worked; requests without a valid key got 403.
 - API and worker refuse to start when variables are missing or invalid.
-- Lint, typecheck, test, build and format check passed, also on a clean copy of the project.
 
 ## Known gaps
-- Every screen except `/status` runs on sample data in `apps/web/fixtures`; real catalogue (F3),
-  search (F4) and offers (N stages) replace it. Reading ages there are our own estimates.
-- No real covers yet: typographic covers until the F3 cover pipeline.
+- Reading ages come from rules over Open Library subjects, so some will be wrong. Example: *A
+  Court of Thorns and Roses* is shelved as young adult and gets 12 to 14, though it has adult
+  content its subjects do not mention. Needs an admin way to hide or re-age a book (admin stage)
+  and, later, ages from publishers or librarians.
+- The search page still searches the sample books (F4).
+- Shops, prices and distances are sample data in `apps/web/fixtures` until the N stages.
+- Covers download at about one a second, so the first seed takes a couple of hours to get them all.
+- CSV only; Excel files come with provider imports (N3).
+- The Open Library rate limit is per worker process; more processes would need a shared limit in Redis.
+- No failed-jobs screen yet: the list is in the API and `pnpm catalogue failed` (admin stages).
 - Buttons that would redirect, save or upload only show a preview message.
 - Login, child profiles and parental consent (DPDP Act 2023) are not designed yet (F5).
 - No map yet (MapLibre comes with the provider stages).
-- Queues have retries and keep failed jobs; there is no failed-jobs screen yet (admin stages).
-- No OpenAPI docs yet (add with the first real endpoints in F3/F4).
+- No OpenAPI docs yet (add in F4 with search).
 - Logs: Fastify request logs are JSON (pino); Nest's own logs are plain text. Unify with tracing in N8.
-- The apps do not use S3 yet (F3).
 - No production Dockerfiles (L1).
-- uv may warn about hardlinks because its cache is on C: and the project on D:. Harmless. Setting
-  the user variable `UV_CACHE_DIR` to a folder on D: fixes it and saves C: space before the ML stages.

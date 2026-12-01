@@ -152,3 +152,87 @@ lasting effects:
 3. The search page must show a Marathi book. What do you set so a screen reader pronounces the
    title correctly, and why not detect it from the Devanagari letters?
 
+
+## Stage F3: book catalogue and import (2026-12-02)
+
+### Works and editions
+A **work** is the book itself (Matilda); an **edition** is one printing of it (Puffin, 2016,
+ISBN 9780141365466). Shops sell editions, but people search for works, so both are stored and
+editions point to their work. ISBN-13 is the key for an edition when it has one. Many Indian
+books, including every NCERT textbook, have none, so `isbn13` may be empty but is unique when set.
+
+### One write path
+Every importer (Open Library seed, CSV, ISBN lookup, reprocess) turns its input into the same
+`NormalizedBook` shape and calls `upsertBook`. The rules for merging (update instead of copy, an
+ISBN that belongs to another book is skipped, a cover is fetched once) live in one place.
+"Upsert" means insert, or update if the row already exists (`ON CONFLICT ... DO UPDATE`), so
+running an import twice changes nothing. Postgres's `xmax = 0` tells us whether a row was
+inserted or updated, which feeds the "added / updated" counts.
+
+### Reading age: rules you can check
+Open Library has no age field, so the age comes from, in order: the school class (Class N is age
+N+5 to N+6); mature topics (self-harm, sexual abuse, suicide: never shown, whatever else the
+record says); an age or grade written in the subjects ("Ages 9-12"); then rules (picture book
+6-7, teen signs 12-14, "juvenile" 8-12). Each book stores where its age came from
+(`age_source`), and the database has a check constraint, so an age outside 6 to 14 cannot be
+saved even by a bug. The first real run proved why the order matters: popular teen novels are
+tagged "Juvenile fiction", and one about self-harm showed up as "Ages 8 to 12". Rules are
+estimates, so the book page says so.
+
+### Keep the raw answer
+Every Open Library answer is saved in object storage before it is used. When a rule improved,
+the `reprocess` job re-read 86 saved pages and fixed 6,500 books in under a minute, with no new
+requests to Open Library. Without the raw copies we would have had to fetch everything again.
+Lesson learned on the way: only remove a book for a reason about the book itself. "No ISBN" or
+"wrong language" depend on which edition a query returned, so the same book could be removed by
+one page and added back by the next.
+
+### Background jobs that behave
+- The API only records a run and queues jobs, then answers `202 Accepted`. The worker does the
+  slow part.
+- Open Library is called about once a second, with a User-Agent naming the app. Rate limiting is
+  in the client, which is fine for one worker process; several would need a shared limit in Redis.
+- A `429` or `5xx` answer is "try later": 5 attempts with waits of 30 s, 1 min, 2 min, 4 min.
+  Jobs that fail every attempt stay in Redis (the dead-letter list) and are counted in the run,
+  so it still finishes. Two seed pages did exactly that in the real run.
+- Job ids such as `cover-<id>` make queueing the same work twice a no-op.
+- Job options travel with each job, so the API and the worker register queues with the same
+  retry settings.
+
+### Covers: our copy, our sizes
+Each cover is downloaded once, resized with `sharp` to 160, 320 and 640 px WebP (never enlarged),
+and stored under `covers/<edition id>/`. A **blurhash** (about 30 characters) lets the page draw
+a blurred preview before the image arrives. The browser asks the website for `/covers/...`; the
+website forwards that to the API, which reads our storage. No outside site is contacted at view
+time, and the storage bucket stays private.
+
+### Admin routes before real login
+Admin routes need `Authorization: Bearer <ADMIN_API_TOKEN>`. The guard hashes both tokens and
+compares them with `timingSafeEqual`, so response time does not reveal how much of a guess was
+right. This is a stopgap until accounts and roles in F5.
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| Open Library search API for the seed | One request returns a work and its best edition: about 90 requests for 5,000+ books | The monthly dumps would give more, at several GB |
+| NCERT from NCERT's own list | Open Library's NCERT records mostly lack ISBNs and are out of date | No ISBNs; a script to rerun when NCERT publishes new books |
+| Translations of a textbook are separate works | NCERT gives each language its own code; filtering by language stays simple | 23 "Joyful Mathematics" rows; grouping them is a later improvement |
+| Keep English and Indian languages only | The audience is Indian children | Excludes a few books available in India only in other languages |
+| Read queries in `packages/server` | API and worker never import the database library directly | One more file to look in |
+| Web falls back to sample books | The site still renders when the API is down, and CI needs no backend | Two code paths on the book page until the N stages |
+
+### Things that broke, and why
+1. `pnpm catalog` is a built-in pnpm command (for dependency catalogues), so the script is
+   `pnpm catalogue`.
+2. The first author-name cleaner stripped Hindi vowel signs, so different Hindi authors could
+   merge. Now only Latin accents are removed.
+3. Deep pages of Open Library ISBN-prefix searches answer 500. The retries and the failed-jobs
+   list showed it; the queries were shortened.
+
+### Questions you should be able to answer
+1. A new rule says books tagged "Horror" are 12 to 14 at most. Which file do you change, which
+   command updates the books already imported, and why does that need no requests to Open Library?
+2. Open Library answers 429 to every request for ten minutes during a seed. What happens to the
+   jobs, the import run's counters, and the books already saved?
+3. Why can the same ISBN not end up on two different books, and what does the importer do when a
+   second record claims it?

@@ -1,0 +1,33 @@
+# Data sources
+
+Every outside source BookNearBuy uses: what we take, the permission basis, limits and how we
+credit it. Update this file before adding a source.
+
+## Open Library (Internet Archive)
+| | |
+|---|---|
+| What we take | Book metadata (title, authors, subjects, languages, editions, ISBNs, publishers, years) and cover images |
+| How | Search API (`/search.json`), edition and work records (`/isbn/{isbn}.json`, `/works/{id}.json`), Covers API by cover id (`covers.openlibrary.org/b/id/{id}-L.jpg`) |
+| Permission | Open Library data is open; the APIs are public and free. Covers are uploaded by users with varying licences: fine for this portfolio project with credit; for a public launch prefer covers supplied by publishers or partner shops (see `docs/CONTEXT.md`, "Legal") |
+| Limits we follow | About one request a second per worker process (`OPEN_LIBRARY_MIN_INTERVAL_MS`); a User-Agent naming the app (`CATALOG_USER_AGENT`, add a contact for heavy use); covers fetched by id, once, then served from our storage. Bulk needs beyond this should use the monthly dumps instead |
+| Credit | Each book page says "Book details from Open Library" with a link to the record |
+| Stored | Raw answers in object storage under `raw/open-library/`; clean rows in Postgres with `source = 'open-library'`, `source_ref` (work or edition key), `fetched_at` |
+| First used | 2026-12-02 (stage F3) |
+
+## NCERT textbook list
+| | |
+|---|---|
+| What we take | Titles, class, subject and language of NCERT textbooks for classes 1 to 9 (906 books, 23 languages). No book content, no PDFs, no images |
+| How | `scripts/build-ncert-csv.mjs` reads the public page https://ncert.nic.in/textbook.php once and writes `seed/catalog/ncert-textbooks.csv`, which is imported like any catalogue CSV |
+| Permission | Public government information; the site has no robots.txt. We take facts only (titles and classes) and link every book back to its NCERT page |
+| Limits we follow | One request per rebuild; rebuild only when NCERT publishes new books |
+| Credit | Book pages say "Book details from NCERT" and link to the textbook's page |
+| Stored | `source = 'ncert'`, `source_ref` = NCERT's book code (for example `fegp1`, Ganita Prakash, Class 6) |
+| First used | 2026-12-02 (stage F3) |
+
+## Not used (yet)
+| Source | Why not |
+|---|---|
+| Google Books API | Needs an API key and its terms limit caching; add when Open Library gaps hurt (planned optional fallback) |
+| Open Library monthly dumps | Several GB; the search API is enough for a seed of thousands. Use the dumps if the catalogue grows past tens of thousands |
+| Amazon, Flipkart | Only through their affiliate APIs if accepted; never scraped |
