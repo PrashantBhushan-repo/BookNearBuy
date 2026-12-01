@@ -81,3 +81,74 @@ for tests. A mock database could not show that PostGIS or a migration actually w
    why are they also in a migration?
 3. Why does `/health` return 503 instead of 200 with `"redis": "down"`, and why does each probe
    need a timeout?
+
+## Stage F2: design system and app shell (2026-12-02)
+
+### Design tokens: one source for every colour and size
+A token is a named value (`--paper`, `--accent`) that every component uses instead of a raw
+colour. Change the token and the whole site follows. The tokens live in
+`packages/ui/src/styles/tokens.css`. Tailwind's own palette, sizes, radii and shadows are switched
+off (`--color-*: initial` in `theme.css`), so `text-purple-500` or `rounded-2xl` does not even
+compile. The design rules are enforced by the build, not by memory.
+
+### Two themes with `light-dark()`
+Each colour is written once as `light-dark(<light>, <dark>)`. The browser picks one side from
+`color-scheme`, which follows the device unless `data-theme` is set. A tiny script in `<head>`
+reads the saved choice from `localStorage` before the page paints, so there is no white flash
+when someone chose "Night reading". That is also why `<html>` has `suppressHydrationWarning`: the
+script changes an attribute before React starts.
+
+### Components on Radix
+Menus, dialogs, tabs and selects are hard to make accessible (focus trapping, Escape to close,
+arrow keys, screen-reader roles). Radix primitives handle that behaviour and ship no styling;
+`packages/ui` adds the look. `class-variance-authority` turns props such as
+`variant="primary" size="sm"` into class lists, and `tailwind-merge` lets a page override a class
+without conflicts.
+
+### Typographic covers
+Most books have no cover we are allowed to store yet. Instead of a grey box, `BookCover` draws a
+cover from the title: a hash of title and author picks one of 8 palettes and 3 layouts, so the
+same book always looks the same. When F3 stores real covers, the same component shows the
+image and falls back to this if it fails to load.
+
+### Accessibility is tested, not hoped for
+- `test/contrast.test.ts` reads the token file and computes the WCAG contrast ratio of every
+  text and control pair, in both themes.
+- Playwright opens every page on a phone and a desktop size, in both themes, and runs axe (an
+  automated WCAG checker). It also fails on sideways scroll and console errors.
+- Hindi titles get `lang="hi"`, taken from the book's language field, not guessed from the
+  letters, because Marathi uses the same Devanagari script.
+- Touch targets are at least 40 px on phones.
+
+### Sample data, honestly labelled
+The screens were built before the catalogue exists, using real books (ISBNs checked on Open
+Library) and invented shops. Anything invented carries a "Sample data" label. Building the screens
+first shows exactly which fields F3 and the N stages must supply: reading age, edition, freshness
+and distance.
+
+### The audience changed mid-stage
+On 2026-12-02 the audience became children aged 6 to 14. Because pages read from one fixture file
+and components took plain props, the switch touched data and copy only, not components. Two
+lasting effects:
+- every book needs a reading age, so F3's schema needs `age_from` and `age_to`;
+- India's DPDP Act 2023 treats under-18s as children: verifiable parental consent, and no
+  behavioural tracking or targeted ads aimed at them. Accounts will belong to parents with child
+  profiles (F5), and recommendations must be designed with that in mind.
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| Ship `packages/ui` as TypeScript source | No separate build step; Next compiles it with the app | Only works for apps that compile TS (fine in this monorepo) |
+| Self-hosted fonts from npm | No calls to Google at view time; works offline | Fonts add to the repo's install size |
+| Remove Tailwind defaults | Off-system colours and sizes cannot creep in | New tokens must be added on purpose |
+| Pages `force-dynamic` where freshness shows | "Updated 3 h ago" must be relative to the real time | No static caching for those pages (fine until real data) |
+| Vitest limited to `test/` in `apps/web` | Playwright specs in `e2e/` were being run by Vitest and failing | One more config file |
+
+### Questions you should be able to answer
+1. A teammate writes `bg-blue-600` in a new component. What happens at build time, and why is that
+   better than a code-review comment?
+2. A user chose "Night reading", then reloads. Walk through what runs, and in what order, so the
+   page never flashes white.
+3. The search page must show a Marathi book. What do you set so a screen reader pronounces the
+   title correctly, and why not detect it from the Devanagari letters?
+
