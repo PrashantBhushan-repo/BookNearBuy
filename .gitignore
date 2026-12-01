@@ -20,6 +20,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Playwright output (CI uploads screenshots as an artifact)
+apps/web/e2e/screenshots/
+apps/web/e2e/.results/
+apps/web/e2e/.report/
+
 # data downloads (large dumps are never committed)
 data/
 

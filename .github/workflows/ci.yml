@@ -48,3 +48,21 @@ jobs:
 
       - name: Lint, type-check, test and build
         run: pnpm turbo run lint typecheck test build
+
+      - name: Install Chromium for Playwright
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Every page at phone and desktop width, in both themes: errors, overflow, WCAG AA.
+      - name: Browser checks
+        run: pnpm turbo run e2e
+
+      - name: Upload screenshots and report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-screenshots
+          path: |
+            apps/web/e2e/screenshots/
+            apps/web/e2e/.report/
+          retention-days: 14

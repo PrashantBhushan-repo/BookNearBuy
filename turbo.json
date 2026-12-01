@@ -23,6 +23,11 @@
       "dependsOn": ["^build"],
       "passThroughEnv": ["UV_*"]
     },
+    "e2e": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["CI", "PLAYWRIGHT_*"]
+    },
     "db:migrate": {
       "dependsOn": ["build"],
       "cache": false,
