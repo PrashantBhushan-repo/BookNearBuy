@@ -1,0 +1,6 @@
+/* Import after `@import 'tailwindcss';`. Fonts are loaded from `@booknearbuy/ui/fonts`. */
+@import './tokens.css';
+@import './theme.css';
+@import './base.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));

@@ -1,0 +1,76 @@
+/*
+ * BookNearBuy design tokens. Rules for using them are in docs/DESIGN.md.
+ *
+ * Every colour is written once as light-dark(<Reading room>, <Night reading>).
+ * The browser picks a side from `color-scheme`, which follows the device unless
+ * data-theme="light" or data-theme="dark" is set on <html> or on any element.
+ * test/contrast.test.ts reads this file and checks every text and control pair.
+ *
+ * Why `[data-theme]` is in the selector: the CSS compiler (Lightning CSS) rewrites
+ * light-dark() for older browsers, and a custom property is resolved where it is declared.
+ * Declaring the tokens again on every themed element lets a dark panel inside a light page
+ * (as on /design) get dark values instead of inheriting the page's light ones.
+ */
+
+:root,
+[data-theme] {
+  /* Surfaces */
+  --paper: light-dark(#f4efe6, #1c1a17); /* page background */
+  --card: light-dark(#fbf8f2, #262320); /* index cards, menus, dialogs */
+  --sunk: light-dark(#ece5d8, #151310); /* inputs, skeletons, shelf well */
+
+  /* Text */
+  --ink: light-dark(#1b1a17, #ece6d9);
+  --ink-soft: light-dark(#5c564b, #a9a194); /* secondary text, still AA */
+
+  /* Lines */
+  --rule: light-dark(#d8d0c0, #3b372f); /* decorative hairlines only */
+  --rule-strong: light-dark(#857c6b, #776f61); /* control borders, 3:1 */
+
+  /* The one accent: library green */
+  --accent: light-dark(#1f5b45, #2e7a5d); /* fills: primary buttons */
+  --accent-hover: light-dark(#184a38, #286b51);
+  --on-accent: light-dark(#f4efe6, #ffffff);
+  --accent-ink: light-dark(#1f5b45, #7dbfa0); /* green text and links */
+  --accent-wash: light-dark(#e3ede6, #1e2c25);
+
+  /* Vermilion: best price and alerts only */
+  --sale: light-dark(#c2412d, #c2412d);
+  --on-sale: light-dark(#ffffff, #ffffff);
+  --sale-ink: light-dark(#b03a26, #ee7c66);
+  --sale-wash: light-dark(#f7e4dd, #3a221c);
+
+  /* Amber: stale data */
+  --stale-ink: light-dark(#8a5a00, #e0a63a);
+  --stale-wash: light-dark(#f6e9cc, #33281a);
+
+  --focus: light-dark(#1f5b45, #7dbfa0);
+  --shadow-color: light-dark(rgb(27 26 23 / 0.18), rgb(0 0 0 / 0.5));
+
+  /* Layering */
+  --z-raised: 10;
+  --z-header: 30;
+  --z-overlay: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+  --ease-settle: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+:root[data-theme='light'],
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'],
+[data-theme='dark'] {
+  color-scheme: dark;
+}
