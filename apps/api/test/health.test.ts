@@ -1,6 +1,11 @@
 import 'reflect-metadata';
 import { apiEnvSchema, loadEnv } from '@booknearbuy/server';
-import { startPostgres, startRedis } from '@booknearbuy/server/testing';
+import {
+  startPostgres,
+  startRedis,
+  TEST_ADMIN_TOKEN,
+  TEST_STORAGE_ENV,
+} from '@booknearbuy/server/testing';
 import { healthResponseSchema } from '@booknearbuy/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -21,6 +26,8 @@ describe('GET /api/v1/health', () => {
       DATABASE_URL: postgres.getConnectionUri(),
       REDIS_URL: redis.getConnectionUrl(),
       API_PORT: '3001',
+      ADMIN_API_TOKEN: TEST_ADMIN_TOKEN,
+      ...TEST_STORAGE_ENV,
     });
     app = await createApp(env);
     await app.init();

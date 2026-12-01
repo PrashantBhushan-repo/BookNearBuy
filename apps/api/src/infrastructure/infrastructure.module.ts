@@ -1,4 +1,11 @@
-import { createDatabase, createRedis, type ApiEnv, type Database } from '@booknearbuy/server';
+import {
+  createDatabase,
+  createRedis,
+  createS3Storage,
+  type ApiEnv,
+  type Database,
+  type ObjectStorage,
+} from '@booknearbuy/server';
 import {
   Global,
   Inject,
@@ -10,6 +17,8 @@ import type { Redis } from 'ioredis';
 
 export const DATABASE = Symbol('DATABASE');
 export const REDIS = Symbol('REDIS');
+export const STORAGE = Symbol('STORAGE');
+export const API_ENV = Symbol('API_ENV');
 
 /** Owns the connections that every feature module shares, and closes them on shutdown. */
 @Global()
@@ -20,18 +29,21 @@ export class InfrastructureModule implements OnApplicationShutdown {
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
-  static forRoot(env: ApiEnv): DynamicModule {
+  /** `storage` lets tests use in-memory storage instead of S3. */
+  static forRoot(env: ApiEnv, overrides: { storage?: ObjectStorage } = {}): DynamicModule {
     return {
       module: InfrastructureModule,
       providers: [
         { provide: DATABASE, useFactory: () => createDatabase(env.DATABASE_URL) },
+        { provide: STORAGE, useFactory: () => overrides.storage ?? createS3Storage(env) },
+        { provide: API_ENV, useValue: env },
         {
           provide: REDIS,
           // Fail a request quickly when Redis is away, instead of queueing commands.
           useFactory: () => createRedis(env.REDIS_URL, { maxRetriesPerRequest: 1 }),
         },
       ],
-      exports: [DATABASE, REDIS],
+      exports: [DATABASE, REDIS, STORAGE, API_ENV],
     };
   }
 
