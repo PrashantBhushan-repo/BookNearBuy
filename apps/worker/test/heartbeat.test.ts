@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { loadEnv, workerEnvSchema } from '@booknearbuy/server';
-import { startRedis } from '@booknearbuy/server/testing';
+import { startRedis, TEST_STORAGE_ENV } from '@booknearbuy/server/testing';
 import { HEARTBEAT_JOB, SYSTEM_QUEUE } from '@booknearbuy/shared';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -22,6 +22,7 @@ describe('worker heartbeat', () => {
       // Postgres is not used yet, but the variable is already required.
       DATABASE_URL: 'postgres://unused:unused@127.0.0.1:5432/unused',
       REDIS_URL: redis.getConnectionUrl(),
+      ...TEST_STORAGE_ENV,
       HEARTBEAT_INTERVAL_MS: '200',
     });
     worker = await createWorker(env);
