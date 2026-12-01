@@ -1,7 +1,7 @@
 # BookNearBuy: status
 
 ## Current stage
-**F4 (search): built and verified locally on 2026-12-02.** CI pending push.
+**F4 (search): done 2026-12-02, CI green.**
 F1, F2 and F3 are done (CI green 2026-12-02). Next stage: F5 (users, onboarding, activity events).
 
 Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading age.

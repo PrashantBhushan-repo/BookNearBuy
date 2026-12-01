@@ -83,7 +83,7 @@ PostgreSQL for nearly all data.
 - [x] F1 Repo, Docker, DB setup (done 2026-12-02, CI green)
 - [x] F2 Design system and app shell (done 2026-12-02, CI green)
 - [x] F3 Book catalogue and import (done 2026-12-02, CI green)
-- [x] F4 Search (built 2026-12-02; CI pending push)
+- [x] F4 Search (done 2026-12-02, CI green)
 - [ ] F5 Users, onboarding, activity events
 - [ ] R1 Training data and eval harness
 - [ ] R2 Cold start and popularity
