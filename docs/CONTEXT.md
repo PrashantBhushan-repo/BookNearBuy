@@ -82,8 +82,8 @@ PostgreSQL for nearly all data.
 ## Stage checklist
 - [x] F1 Repo, Docker, DB setup (done 2026-12-02, CI green)
 - [x] F2 Design system and app shell (done 2026-12-02, CI green)
-- [x] F3 Book catalogue and import (built 2026-12-02; CI pending push)
-- [ ] F4 Search
+- [x] F3 Book catalogue and import (done 2026-12-02, CI green)
+- [x] F4 Search (built 2026-12-02; CI pending push)
 - [ ] F5 Users, onboarding, activity events
 - [ ] R1 Training data and eval harness
 - [ ] R2 Cold start and popularity
@@ -209,3 +209,6 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
 - 2026-12-02: F2 pushed, CI green. F3 built: 6,558 children's books (Open Library seed plus 906
   NCERT textbooks), covers copied to our storage, reading-age rules that exclude mature topics, a
   `reprocess` job, admin routes behind `ADMIN_API_TOKEN`. Sources in `docs/DATA_SOURCES.md`.
+- 2026-12-02: F3 CI green after fixing a test-image race. F4 built: PostgreSQL full-text plus
+  trigram search (typos, accents, Hindi), Redis cache, `GET /api/v1/search`, OpenAPI at
+  `/api/v1/openapi.json`, search page with filters. Book language and clipped ages fixed.

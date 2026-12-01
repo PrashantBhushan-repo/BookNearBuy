@@ -236,3 +236,71 @@ right. This is a stopgap until accounts and roles in F5.
    jobs, the import run's counters, and the books already saved?
 3. Why can the same ISBN not end up on two different books, and what does the importer do when a
    second record claims it?
+
+## Stage F4: search (2026-12-02)
+
+### Two kinds of matching, one query
+- **Full-text search** splits text into words (tokens) and keeps them in a `tsvector`, a sorted
+  list of words with their positions. A query (`tsquery`) such as `harry & pot:*` asks for every
+  word, the last one as a prefix so half-typed words match. `setweight` marks title words A,
+  authors B, subjects C, and `ts_rank_cd` scores A matches highest.
+- **Trigram matching** (`pg_trgm`) cuts text into three-letter pieces. "matilad" and "matilda"
+  share most of them, so `word_similarity` is about 0.6 and the typo still matches. The `<%`
+  operator uses a GIN index, with the threshold set for one transaction only.
+- A book matches if either way finds it; the score adds both, a bonus for an exact or starting
+  title, and a small nudge for books many people read (`ln(1 + readers) / 40`).
+- The "simple" text configuration does no English stemming, so Hindi words are indexed exactly
+  as written. `unaccent` removes Latin accents ("Éclair" = "eclair") and leaves Hindi alone.
+
+### Generated columns keep the index honest
+`search_document` and `search_text` are **generated columns**: PostgreSQL computes them from the
+title, authors and subjects on every insert and update, so the search index can never be out of
+date with the book. PostgreSQL only allows IMMUTABLE functions there; `unaccent` is STABLE, so
+the migration wraps it in an IMMUTABLE function that names its dictionary (the standard
+workaround). Author names are copied onto the work (`author_names`) so search needs no join;
+`upsertBook` keeps the copy in step.
+
+### Cache with a timeout, never as a dependency
+The API caches each distinct search in Redis for two minutes, keyed by a hash of the normalised
+question ("DAHL " and "dahl" share an entry). The `x-cache: hit/miss` header shows which. Every
+cache call has a 200 ms limit and errors are swallowed: if Redis is slow or down, the answer comes
+from PostgreSQL. A cache must make things faster, never make them fail. Short expiry instead of
+clearing the cache on import keeps it simple: a new book shows up within two minutes.
+
+### OpenAPI from the same schemas
+`/api/v1/openapi.json` is built from the Zod schemas the API already uses to check requests
+(`z.toJSONSchema`). Because one source describes both, the documentation cannot drift from the
+code. Admin routes are left out: they are for operators, not other apps.
+
+### A flaky test that was not flaky
+F3's CI failed with "No such image". Three packages ran tests at once, each building the same test
+database image. Testcontainers labels what it builds for cleanup, and when the first package
+finished, its cleanup deleted the image the others were about to start. It never failed locally
+because the image was already there and the cleanup ran differently. Fix: CI builds the image once
+in its own step, and tests only build it when missing (with one retry). Lesson: reproduce in an
+environment as close to CI as possible, and read the real log before guessing.
+
+### Looking at results finds data bugs
+The first real search showed Harry Potter as "Hindi, age 14":
+1. A book took the language of whichever edition a query returned, and the last query to touch it
+   asked for Hindi books. Now a book is English when any edition is, and the language filter
+   matches any edition, so a parent asking for Hindi still finds the Hindi edition.
+2. US "Grade 9-12" tags became ages 14 to 17, clipped to "14". A clipped range now becomes the
+   12-to-14 band instead of looking precise.
+Both were fixed in existing data with `reprocess`, without asking Open Library again.
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| PostgreSQL search, no search engine | One less service; full-text plus trigram covers typos, prefixes and Hindi for thousands of books | Weaker relevance tuning and no transliteration; revisit past ~100k books |
+| Offset paging, 50 pages at most | Simple, and the total is shown | Deep pages get slower; nobody reads page 40 of a children's catalogue |
+| Filters live in the address | A filtered search can be shared and the back button works | Every change is a new page request |
+| Leftover servers stop tests from starting their own | Playwright reuses a server already on its port | Stop old servers (a stale one served old CSS and broke 10 checks) |
+
+### Questions you should be able to answer
+1. A parent types "rold dahl matilda". Which of the two matching methods finds Matilda, and what
+   would happen if only full-text search were used?
+2. Redis is restarted during a busy afternoon. What does a search request do while it is down, and
+   how long can a search take at worst because of it?
+3. Why are the search columns generated by PostgreSQL rather than written by `upsertBook`, and
+   what had to be done to allow `unaccent` inside them?
