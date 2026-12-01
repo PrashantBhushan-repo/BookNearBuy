@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # BookNearBuy
 
 Helps readers in India find a book and get it the nearest, cheapest way. It discovers, compares and
@@ -22,7 +22,9 @@ Then open http://localhost:3000.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Learnings and decisions](docs/LEARNINGS.md)
 - [Project context](docs/CONTEXT.md)
-=======
+
+
+  
 ## BookNearBuy 
 
 **Find your book. Compare every option. Get it nearby.**
