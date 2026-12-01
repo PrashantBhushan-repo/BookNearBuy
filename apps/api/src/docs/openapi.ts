@@ -1,0 +1,130 @@
+import {
+  bookDetailSchema,
+  bookListQuerySchema,
+  bookListResponseSchema,
+  editionLookupResponseSchema,
+  healthResponseSchema,
+  searchQuerySchema,
+  searchResponseSchema,
+} from '@booknearbuy/shared';
+import { z } from 'zod';
+
+/**
+ * The public API, described in OpenAPI 3.1 and built from the same Zod schemas the API checks
+ * requests and responses against, so the description cannot drift from the code.
+ * Admin routes are left out on purpose: they are for operators, not for other apps.
+ */
+type JsonSchema = Record<string, unknown>;
+
+const jsonSchema = (schema: z.ZodType, io: 'input' | 'output' = 'output'): JsonSchema =>
+  z.toJSONSchema(schema, { io, unrepresentable: 'any' }) as JsonSchema;
+
+/** Each property of a query schema becomes one documented query parameter. */
+function queryParameters(schema: z.ZodObject): JsonSchema[] {
+  const { properties = {}, required = [] } = jsonSchema(schema, 'input') as {
+    properties?: Record<string, JsonSchema>;
+    required?: string[];
+  };
+  return Object.entries(properties).map(([name, property]) => ({
+    name,
+    in: 'query',
+    required: required.includes(name),
+    schema: property,
+  }));
+}
+
+const pathParameter = (name: string, description: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  description,
+  schema: { type: 'string' },
+});
+
+const json = (schema: z.ZodType, description: string) => ({
+  description,
+  content: { 'application/json': { schema: jsonSchema(schema) } },
+});
+
+const problem = (description: string) => ({ description });
+
+export function buildOpenApiDocument(): JsonSchema {
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'BookNearBuy API',
+      version: '0.1.0',
+      description:
+        "Children's books (ages 6 to 14) and where to get them. Read-only and public. " +
+        'Responses are validated against these schemas before they are sent.',
+    },
+    servers: [{ url: '/api/v1' }],
+    paths: {
+      '/health': {
+        get: {
+          summary: 'Whether the API, database and Redis are working',
+          responses: {
+            200: json(healthResponseSchema, 'All dependencies answer'),
+            503: json(healthResponseSchema, 'Something is down; the body says what'),
+          },
+        },
+      },
+      '/search': {
+        get: {
+          summary: 'Search books by title, author, subject or ISBN',
+          description:
+            'Typo-tolerant. An empty q with filters browses. A q that is an ISBN returns that book.',
+          parameters: queryParameters(searchQuerySchema),
+          responses: {
+            200: json(searchResponseSchema, 'Matching books, best first'),
+            400: problem('A parameter is out of range; the body names it'),
+          },
+        },
+      },
+      '/books': {
+        get: {
+          summary: 'Books for a shelf, most-read first',
+          parameters: queryParameters(bookListQuerySchema),
+          responses: {
+            200: json(bookListResponseSchema, 'Books'),
+            400: problem('A parameter is out of range'),
+          },
+        },
+      },
+      '/books/{slug}': {
+        get: {
+          summary: 'One book with its editions',
+          parameters: [pathParameter('slug', 'The book id from its URL, e.g. matilda-ol45883w')],
+          responses: {
+            200: json(bookDetailSchema, 'The book'),
+            404: problem('No such book'),
+          },
+        },
+      },
+      '/editions/{isbn}': {
+        get: {
+          summary: 'One edition by ISBN-10 or ISBN-13, with or without hyphens',
+          parameters: [pathParameter('isbn', 'For example 978-0-14-136546-6')],
+          responses: {
+            200: json(editionLookupResponseSchema, 'The edition and its book'),
+            400: problem('Not a valid ISBN'),
+            404: problem('No edition with this ISBN'),
+          },
+        },
+      },
+      '/covers/{editionId}/{file}': {
+        get: {
+          summary: 'A stored cover image (thumb, card or large WebP)',
+          parameters: [
+            pathParameter('editionId', 'Edition id'),
+            pathParameter('file', 'thumb.webp, card.webp or large.webp'),
+          ],
+          responses: {
+            200: { description: 'The image', content: { 'image/webp': {} } },
+            404: problem('No stored cover in this size'),
+          },
+        },
+      },
+    },
+  };
+}
