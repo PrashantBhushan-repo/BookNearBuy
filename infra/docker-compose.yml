@@ -1,0 +1,79 @@
+name: booknearbuy
+
+services:
+  postgres:
+    build: ./postgres
+    image: booknearbuy-postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-booknearbuy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booknearbuy_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-booknearbuy}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # A single file, so the PostGIS image's own init scripts stay in place.
+      - ./postgres/init/001_extensions.sql:/docker-entrypoint-initdb.d/20_extensions.sql:ro
+    healthcheck:
+      # TCP check: the temporary server used during first-time init only listens on a socket.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4.12-alpine
+    # noeviction: BullMQ loses jobs if Redis silently evicts keys. AOF keeps queues across restarts.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.56
+    command:
+      - mini
+      - -dir=/data
+      - -bucket=${S3_BUCKET:-booknearbuy}
+      - -s3.port=8333
+      - -webdav=false
+      - -admin.ui=false
+      - -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-booknearbuy_dev}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-booknearbuy_dev_secret}
+    ports:
+      - '127.0.0.1:${S3_PORT:-8333}:8333'
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8333/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  adminer:
+    image: adminer:6.3.1
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - '127.0.0.1:${ADMINER_PORT:-8080}:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'php', '-r', 'exit(@fsockopen("127.0.0.1", 8080) ? 0 : 1);']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:
