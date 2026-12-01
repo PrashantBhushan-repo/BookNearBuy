@@ -10,6 +10,8 @@ if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 const nextConfig: NextConfig = {
   // The workspace root, so Next resolves the shared packages and does not guess.
   turbopack: { root: fileURLToPath(new URL('../..', import.meta.url)) },
+  // The design system ships TypeScript source; Next compiles it with the app.
+  transpilePackages: ['@booknearbuy/ui'],
 };
 
 export default nextConfig;

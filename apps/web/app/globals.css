@@ -1,2 +1,5 @@
-/* Placeholder styling. Colours, type and components are designed in stage F2. */
 @import 'tailwindcss';
+@import '@booknearbuy/ui/styles.css';
+
+/* Tailwind only generates classes it finds; the design system's source lives outside this app. */
+@source '../../../packages/ui/src';
