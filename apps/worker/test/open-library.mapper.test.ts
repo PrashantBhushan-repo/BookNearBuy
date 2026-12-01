@@ -68,6 +68,19 @@ describe('mapSearchDoc', () => {
     expect(result).toEqual({ ok: false, reason: 'not-for-children' });
   });
 
+  it('calls a book English when an English edition exists, whatever edition came back', () => {
+    const hindiEdition = {
+      docs: [{ key: '/books/OL4M', language: ['hin'], isbn: ['9780141385297'] }],
+    };
+    const result = mapSearchDoc(
+      { ...wimpyKid, language: ['hin', 'eng'], editions: hindiEdition },
+      context,
+    );
+
+    expect(result.ok && result.book.language).toBe('en');
+    expect(result.ok && result.book.editions[0]?.language).toBe('hi');
+  });
+
   it('skips editions in languages Indian children are unlikely to read', () => {
     const spanish = { docs: [{ key: '/books/OL3M', language: ['spa'], isbn: ['9780141385297'] }] };
     expect(mapSearchDoc({ ...wimpyKid, editions: spanish }, context)).toEqual({
@@ -85,7 +98,8 @@ describe('mapSearchDoc', () => {
 
     const hindi = { docs: [{ key: '/books/OL2M', language: ['hin'] }] };
     const result = mapSearchDoc({ ...wimpyKid, editions: hindi }, context);
-    expect(result.ok && result.book.language).toBe('hi');
+    // Kept despite having no ISBN, because the edition is in Hindi.
+    expect(result.ok && result.book.editions[0]?.language).toBe('hi');
   });
 });
 

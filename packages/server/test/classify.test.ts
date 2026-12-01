@@ -38,6 +38,12 @@ describe('inferReadingAge', () => {
     });
   });
 
+  it('gives a range that runs past 14 the teen band, not a single year', () => {
+    // Real Harry Potter subjects: US reading-level tags from some editions.
+    const subjects = ['Juvenile fiction', 'Reading Level-Grade 9', 'Reading Level-Grade 12'];
+    expect(inferReadingAge({ subjects })).toEqual({ from: 12, to: 14, source: 'source' });
+  });
+
   it('skips books whose stated age is outside 6 to 14', () => {
     expect(inferReadingAge({ subjects: ['Ages 2-4'] })).toBeNull();
     expect(inferReadingAge({ subjects: ['Ages 16 and up'] })).toBeNull();

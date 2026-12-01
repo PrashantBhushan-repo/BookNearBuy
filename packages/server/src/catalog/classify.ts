@@ -10,9 +10,15 @@ const lower = (subjects: readonly string[]) => subjects.map((s) => s.toLowerCase
 
 /** Keeps the part of a range that falls within 6 to 14, or null when nothing does. */
 function clampToReaders(from: number, to: number, source: AgeSource): ReadingAge | null {
-  const clampedFrom = Math.max(from, READER_AGE_MIN);
+  let clampedFrom = Math.max(from, READER_AGE_MIN);
   const clampedTo = Math.min(to, READER_AGE_MAX);
-  return clampedFrom <= clampedTo ? { from: clampedFrom, to: clampedTo, source } : null;
+  if (clampedFrom > clampedTo) return null;
+  // A source range that runs past 14 (US "Grade 9-12" tags on Harry Potter give 14 to 17) would
+  // clip to "Age 14" alone, which reads as precise when it is not. Such books get the teen band.
+  if (source === 'source' && to > READER_AGE_MAX && clampedTo - clampedFrom < 2) {
+    clampedFrom = Math.min(clampedFrom, 12);
+  }
+  return { from: clampedFrom, to: clampedTo, source };
 }
 
 /** "Ages 9-12", "Ages 8 and up", "Grade 4", "Reading Level-Grade 3", "Interest age: from c 7 years". */

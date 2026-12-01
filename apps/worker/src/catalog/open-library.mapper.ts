@@ -89,6 +89,11 @@ export function mapSearchDoc(doc: SearchDoc, context: Context): MapResult {
   if (!isWantedLanguage(language)) return { ok: false, reason: 'language' };
   if (!isbn13 && !INDIAN_LANGUAGES.has(language)) return { ok: false, reason: 'no-isbn' };
 
+  // The book's own language: English whenever an English edition exists, because the
+  // "best edition" a query returns may be a translation (Harry Potter came back in Hindi for a
+  // Hindi query). The edition keeps its real language, and the language filter looks at editions.
+  const workLanguage = doc.language?.includes('eng') ? 'en' : language;
+
   const coverId = best?.cover_i ?? doc.cover_i;
   const editions: NormalizedEdition[] = best
     ? [
@@ -118,7 +123,7 @@ export function mapSearchDoc(doc: SearchDoc, context: Context): MapResult {
       subjects: cleanSubjects(subjects),
       kind: inferKind({ subjects }),
       age,
-      language,
+      language: workLanguage,
       firstPublished: doc.first_publish_year ?? null,
       sourcePopularity: doc.readinglog_count ?? 0,
       editions,
