@@ -2,18 +2,40 @@
 import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, type StartedRedisContainer } from '@testcontainers/redis';
-import { GenericContainer } from 'testcontainers';
+import { GenericContainer, getContainerRuntimeClient, ImageName } from 'testcontainers';
 
 // Same Dockerfile and Redis version as Docker Compose, so tests match local behaviour.
+// After changing infra/postgres, delete the old image once:
+//   docker image rm booknearbuy-postgres:16-test
 const POSTGRES_IMAGE = 'booknearbuy-postgres:16-test';
 const REDIS_IMAGE = 'redis:7.4.12-alpine';
 const dockerContext = fileURLToPath(new URL('../../../../infra/postgres', import.meta.url));
 
+const buildPostgresImage = () =>
+  GenericContainer.fromDockerfile(dockerContext).build(POSTGRES_IMAGE, { deleteOnExit: false });
+
+/**
+ * Builds the test image only when it is missing. Several packages run their tests at once (and
+ * CI builds the image beforehand); rebuilding it in each one let the test library's cleanup of a
+ * finished run delete an image another run was about to use.
+ */
+async function ensurePostgresImage(): Promise<void> {
+  const client = await getContainerRuntimeClient();
+  if (!(await client.image.exists(ImageName.fromString(POSTGRES_IMAGE)))) {
+    await buildPostgresImage();
+  }
+}
+
 export async function startPostgres(): Promise<StartedPostgreSqlContainer> {
-  await GenericContainer.fromDockerfile(dockerContext).build(POSTGRES_IMAGE, {
-    deleteOnExit: false,
-  });
-  return new PostgreSqlContainer(POSTGRES_IMAGE).start();
+  await ensurePostgresImage();
+  try {
+    return await new PostgreSqlContainer(POSTGRES_IMAGE).start();
+  } catch (error) {
+    // The image vanished between the check and the start: build it once more and retry.
+    if (!/no such image/i.test(String(error))) throw error;
+    await buildPostgresImage();
+    return new PostgreSqlContainer(POSTGRES_IMAGE).start();
+  }
 }
 
 export function startRedis(): Promise<StartedRedisContainer> {

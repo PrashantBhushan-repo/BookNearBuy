@@ -46,6 +46,11 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
+      # Built once, before any test runs. When several packages' tests built it at the same time,
+      # the test library's cleanup could delete it while another package still needed it.
+      - name: Build the test database image
+        run: docker build --tag booknearbuy-postgres:16-test infra/postgres
+
       - name: Lint, type-check, test and build
         run: pnpm turbo run lint typecheck test build
 
