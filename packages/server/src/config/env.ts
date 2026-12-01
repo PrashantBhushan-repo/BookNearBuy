@@ -1,0 +1,60 @@
+import { z } from 'zod';
+
+const port = z.coerce.number().int().min(1).max(65_535);
+
+/** Variables that every server process needs. */
+export const baseEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+});
+export type BaseEnv = z.infer<typeof baseEnvSchema>;
+
+export const apiEnvSchema = baseEnvSchema.extend({
+  API_HOST: z.string().min(1).default('127.0.0.1'),
+  API_PORT: port,
+});
+export type ApiEnv = z.infer<typeof apiEnvSchema>;
+
+export const workerEnvSchema = baseEnvSchema.extend({
+  HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(100).default(30_000),
+});
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+export class EnvValidationError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid environment configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    this.name = 'EnvValidationError';
+  }
+}
+
+/**
+ * Validates environment variables and reports every problem at once.
+ * Values are never included in the message, so secrets cannot leak into logs.
+ */
+export function loadEnv<Schema extends z.ZodType>(
+  schema: Schema,
+  source: Record<string, string | undefined> = process.env,
+): z.output<Schema> {
+  const result = schema.safeParse(source);
+  if (result.success) return result.data;
+
+  const problems = result.error.issues.map((issue) => {
+    const name = issue.path.join('.');
+    return source[name] === undefined ? `${name} is missing` : `${name}: ${issue.message}`;
+  });
+  throw new EnvValidationError(problems);
+}
+
+/** Entry-point helper: print the problems and stop, instead of starting half-configured. */
+export function loadEnvOrExit<Schema extends z.ZodType>(schema: Schema): z.output<Schema> {
+  try {
+    return loadEnv(schema);
+  } catch (error) {
+    if (!(error instanceof EnvValidationError)) throw error;
+    console.error(error.message);
+    console.error('Compare your .env file with .env.example.');
+    process.exit(1);
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@booknearbuy/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-only code shared by the API and the workers: config, database, Redis.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=../../.env dist/db/migrate-cli.js",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@booknearbuy/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^5.11.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/redis": "^12.2.2",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "testcontainers": "^12.2.2"
+  }
+}
