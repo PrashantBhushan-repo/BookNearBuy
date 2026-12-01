@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -12,6 +13,9 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+
+/** PostgreSQL's text-search document type; Drizzle has no built-in for it. */
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
@@ -45,6 +49,18 @@ export const works = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** Author names in order, copied here so search needs no join. Kept in step by upsertBook. */
+    authorNames: text('author_names').notNull().default(''),
+    /**
+     * Search columns, computed by PostgreSQL from the columns above (functions in migration
+     * 0004). The document weights title A, authors B, subjects C; the text feeds typo matching.
+     */
+    searchDocument: tsvector('search_document').generatedAlwaysAs(
+      sql`catalog_search_document(title, author_names, subjects)`,
+    ),
+    searchText: text('search_text').generatedAlwaysAs(
+      sql`catalog_search_text(title, author_names)`,
+    ),
     schoolClass: smallint('school_class'),
     schoolSubject: text('school_subject'),
     firstPublished: smallint('first_published'),
@@ -63,6 +79,8 @@ export const works = pgTable(
     uniqueIndex('works_source_ref_uq').on(t.source, t.sourceRef),
     index('works_age_idx').on(t.ageFrom, t.ageTo),
     index('works_class_idx').on(t.schoolClass),
+    index('works_search_document_idx').using('gin', t.searchDocument),
+    index('works_search_text_trgm_idx').using('gin', sql`${t.searchText} gin_trgm_ops`),
     check(
       'works_age_range_ck',
       sql`${t.ageFrom} >= 6 AND ${t.ageTo} <= 14 AND ${t.ageFrom} <= ${t.ageTo}`,

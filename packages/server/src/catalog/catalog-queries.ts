@@ -6,7 +6,10 @@ import type {
   CoverSize,
   Edition,
   ImportRun,
+  SearchQuery,
+  SearchResponse,
 } from '@booknearbuy/shared';
+import { toIsbn13 } from '@booknearbuy/shared';
 import { desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema.js';
@@ -70,11 +73,12 @@ const toSummary = (row: SummaryRow): BookSummary => ({
  * The columns every book card needs. Authors come in order; the cover is the newest edition
  * that has a stored one. LATERAL lets each subquery see the work it belongs to.
  */
-const SUMMARY_SELECT = sql`
+const summarySelect = (extraColumns: SQL = sql``) => sql`
   select w.id, w.slug, w.title, w.kind, w.age_from, w.age_to, w.language, w.school_class,
          a.names as authors,
          c.edition_id as cover_edition_id, c.width as cover_width,
          c.height as cover_height, c.blurhash as cover_blurhash
+         ${extraColumns}
   from works w
   left join lateral (
     select array_agg(au.name order by wa.position) as names
@@ -88,21 +92,36 @@ const SUMMARY_SELECT = sql`
     order by e.published_year desc nulls last
     limit 1
   ) c on true`;
+const SUMMARY_SELECT = summarySelect();
 
-/** Books for a shelf or a browse page. Filters are optional; order is most-read first. */
-export async function listBooks(db: Db, query: BookListQuery): Promise<BookSummary[]> {
+type BookFilters = Pick<BookListQuery, 'age' | 'kind' | 'language' | 'schoolClass'>;
+
+/** Filters shared by lists and search, as SQL conditions on works w. */
+function bookFilters(query: BookFilters): SQL[] {
   const filters: SQL[] = [];
   if (query.age !== undefined) filters.push(sql`${query.age} between w.age_from and w.age_to`);
   if (query.kind) filters.push(sql`w.kind = ${query.kind}`);
-  if (query.language) filters.push(sql`w.language = ${query.language}`);
+  if (query.language) {
+    // A book counts if any of its editions is in that language: Harry Potter is an English
+    // book, but a parent asking for Hindi should still find its Hindi edition.
+    filters.push(sql`(w.language = ${query.language} or exists (
+      select 1 from editions le where le.work_id = w.id and le.language = ${query.language}))`);
+  }
   if (query.schoolClass !== undefined) filters.push(sql`w.school_class = ${query.schoolClass}`);
+  return filters;
+}
+
+const whereAll = (filters: SQL[]) =>
+  filters.length ? sql`where ${sql.join(filters, sql` and `)}` : sql``;
+
+/** Books for a shelf or a browse page. Filters are optional; order is most-read first. */
+export async function listBooks(db: Db, query: BookListQuery): Promise<BookSummary[]> {
+  const filters = bookFilters(query);
   if (query.hasCover === true) filters.push(sql`c.edition_id is not null`);
   if (query.hasCover === false) filters.push(sql`c.edition_id is null`);
-  const where = filters.length ? sql`where ${sql.join(filters, sql` and `)}` : sql``;
-
   const result = await db.execute<SummaryRow>(sql`
     ${SUMMARY_SELECT}
-    ${where}
+    ${whereAll(filters)}
     order by w.source_popularity desc, w.title
     limit ${query.limit}`);
   return result.rows.map(toSummary);
@@ -236,4 +255,112 @@ export async function listImportRuns(db: Db, limit = 20): Promise<ImportRun[]> {
     .orderBy(desc(schema.importRuns.createdAt))
     .limit(limit);
   return rows.map(toImportRun);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search
+
+/** Below this, a typo match is too loose to show ("cat" should not match "chat noir"). */
+export const TYPO_THRESHOLD = 0.5;
+
+/**
+ * Words of a query, ready for PostgreSQL's to_tsquery: "Harry Pot" becomes "harry & pot:*", so
+ * every word must appear and the last one may be half-typed. Only letters, marks and digits
+ * survive, so the text cannot carry tsquery operators; it is still sent as a parameter.
+ */
+export function toPrefixQuery(text: string): string | null {
+  const words = text
+    .toLowerCase()
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(Boolean)
+    .slice(0, 8);
+  if (words.length === 0) return null;
+  return words.map((word, i) => (i === words.length - 1 ? `${word}:*` : word)).join(' & ');
+}
+
+interface SearchRow extends SummaryRow {
+  total: string;
+}
+
+/**
+ * Finds books for a query. Three ways to match, best first:
+ * - the query is an ISBN: that edition's book, nothing else;
+ * - every word appears (title counts most, then authors, then subjects);
+ * - the words are close enough to the title or author to be a typo ("matilad", "rowlling").
+ * Ranking adds the text match, the typo closeness, a bonus for an exact or starting title and a
+ * small nudge for books many people read. Filters narrow every kind of match.
+ */
+export async function searchBooks(db: Db, query: SearchQuery): Promise<SearchResponse> {
+  const page = { page: query.page, pageSize: query.pageSize };
+  const isbn = toIsbn13(query.q);
+  if (isbn) {
+    const found = await getEditionByIsbn(db, isbn);
+    return {
+      query: query.q,
+      isbn,
+      total: found ? 1 : 0,
+      ...page,
+      results: found ? [found.book] : [],
+    };
+  }
+
+  const filters = bookFilters(query);
+  const prefix = toPrefixQuery(query.q);
+  const offset = (query.page - 1) * query.pageSize;
+
+  // No words: browse the filtered books, most-read first.
+  if (!prefix) {
+    const result = await db.execute<SearchRow>(sql`
+      ${summarySelect(sql`, count(*) over () as total`)}
+      ${whereAll(filters)}
+      order by w.source_popularity desc, w.title
+      limit ${query.pageSize} offset ${offset}`);
+    return toSearchResponse(query, null, result.rows);
+  }
+
+  return db.transaction(async (tx) => {
+    // `<%` uses this threshold, and only for this transaction.
+    await tx.execute(
+      sql`select set_config('pg_trgm.word_similarity_threshold', ${String(TYPO_THRESHOLD)}, true)`,
+    );
+    const result = await tx.execute<SearchRow>(sql`
+      with q as (
+        select to_tsquery('simple', catalog_unaccent(${prefix})) as words,
+               lower(catalog_unaccent(${query.q})) as text
+      ),
+      matches as (
+        select w.id,
+               ts_rank_cd(w.search_document, q.words, 32)
+               + word_similarity(q.text, w.search_text)
+               + case
+                   when lower(catalog_unaccent(w.title)) = q.text then 1
+                   when lower(catalog_unaccent(w.title)) like q.text || '%' then 0.4
+                   else 0
+                 end
+               + ln(1 + w.source_popularity) / 40 as score
+        from works w, q
+        where (w.search_document @@ q.words or q.text <% w.search_text)
+          ${filters.length ? sql`and ${sql.join(filters, sql` and `)}` : sql``}
+      )
+      ${summarySelect(sql`, count(*) over () as total`)}
+      join matches m on m.id = w.id
+      order by m.score desc, w.source_popularity desc, w.title
+      limit ${query.pageSize} offset ${offset}`);
+    return toSearchResponse(query, null, result.rows);
+  });
+}
+
+function toSearchResponse(
+  query: SearchQuery,
+  isbn: string | null,
+  rows: SearchRow[],
+): SearchResponse {
+  return {
+    query: query.q,
+    isbn,
+    total: rows[0] ? Number(rows[0].total) : 0,
+    page: query.page,
+    pageSize: query.pageSize,
+    results: rows.map(toSummary),
+  };
 }

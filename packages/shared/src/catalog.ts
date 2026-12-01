@@ -259,6 +259,29 @@ export type BookListQuery = z.infer<typeof bookListQuerySchema>;
 export const bookListResponseSchema = z.object({ books: z.array(bookSummarySchema) });
 export type BookListResponse = z.infer<typeof bookListResponseSchema>;
 
+/** GET /api/v1/search. An empty `q` with filters browses; a `q` that is an ISBN jumps to it. */
+export const searchQuerySchema = z.object({
+  q: z.string().trim().max(200).default(''),
+  age: z.coerce.number().int().min(READER_AGE_MIN).max(READER_AGE_MAX).optional(),
+  kind: bookKindSchema.optional(),
+  language: z.string().min(2).max(3).optional(),
+  schoolClass: z.coerce.number().int().min(1).max(9).optional(),
+  page: z.coerce.number().int().min(1).max(50).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+export const searchResponseSchema = z.object({
+  query: z.string(),
+  /** Set when the query was read as an ISBN-13. */
+  isbn: z.string().nullable(),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  results: z.array(bookSummarySchema),
+});
+export type SearchResponse = z.infer<typeof searchResponseSchema>;
+
 export const editionLookupResponseSchema = z.object({
   edition: editionSchema,
   book: bookSummarySchema,

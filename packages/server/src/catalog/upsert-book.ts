@@ -92,6 +92,8 @@ async function upsertWork(tx: Tx, book: NormalizedBook, now: Date) {
     ageSource: book.age.source,
     language: book.language,
     subjects: book.subjects,
+    // Copied onto the work so search needs no join; the authors table stays the source.
+    authorNames: [...uniqueAuthors(book.authors).values()].join(', '),
     schoolClass: book.schoolClass ?? null,
     schoolSubject: book.schoolSubject ?? null,
     firstPublished: sane(book.firstPublished, 1450, now.getFullYear() + 1),
@@ -118,13 +120,19 @@ async function upsertWork(tx: Tx, book: NormalizedBook, now: Date) {
   return { workId: row.id, slug: row.slug, added: row.added };
 }
 
-async function replaceAuthors(tx: Tx, workId: string, names: string[]) {
-  await tx.delete(schema.workAuthors).where(eq(schema.workAuthors.workId, workId));
+/** Author names keyed by authorKey, first spelling wins, in the order given. */
+function uniqueAuthors(names: string[]): Map<string, string> {
   const unique = new Map<string, string>();
   for (const name of names.map((n) => n.trim()).filter(Boolean)) {
     const key = authorKey(name);
     if (key && !unique.has(key)) unique.set(key, name);
   }
+  return unique;
+}
+
+async function replaceAuthors(tx: Tx, workId: string, names: string[]) {
+  await tx.delete(schema.workAuthors).where(eq(schema.workAuthors.workId, workId));
+  const unique = uniqueAuthors(names);
   let position = 0;
   for (const [nameKey, name] of unique) {
     await tx.insert(schema.authors).values({ name, nameKey }).onConflictDoNothing();
