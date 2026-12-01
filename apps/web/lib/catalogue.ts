@@ -46,6 +46,12 @@ export function searchWorks(query: string): SampleWork[] {
   });
 }
 
+/** Preview offers for one ISBN, whichever book it belongs to. */
+export function offersForIsbn(isbn13: string, now: Date): OfferView[] {
+  const offer = offers.find((o) => o.isbn13 === isbn13);
+  return offer ? offersFor(offer.workId, now, isbn13) : [];
+}
+
 export function offersFor(workId: string, now: Date, isbn13?: string): OfferView[] {
   return offers
     .filter((offer) => offer.workId === workId && (!isbn13 || offer.isbn13 === isbn13))

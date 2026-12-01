@@ -110,3 +110,20 @@ test('a search finds a book by ISBN and opens it', async ({ page }) => {
   await expect(page.getByText('Ages 7 to 11')).toBeVisible();
   await expect(page.getByText('Where to get it')).toBeVisible();
 });
+
+// Works with the real catalogue (API running) and with the sample shelves (API down, as in CI).
+test('a book on the first home shelf opens its page', async ({ page }) => {
+  await page.goto('/');
+  const firstShelf = page
+    .getByRole('region')
+    .filter({ has: page.getByRole('heading', { level: 2 }) })
+    .first();
+  const firstBook = firstShelf.getByRole('link').first();
+  // The title is the link's own paragraph; a drawn cover has text of its own inside.
+  const title = (await firstBook.locator('xpath=./p').first().textContent())?.trim() ?? '';
+  await firstBook.click();
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  await expect(page.getByText(/^(Ages? \d+|Class \d)/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Where to get it' })).toBeVisible();
+});

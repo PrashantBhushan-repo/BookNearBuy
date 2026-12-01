@@ -11,15 +11,14 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PreviewAction } from '../../../components/preview-action';
 import { SampleNote } from '../../../components/sample-note';
+import { bookAgeLabel, getBookView, type BookView } from '../../../lib/books';
 import {
-  ageLabel,
   cheapestToOwn,
-  getWork,
   groupByDistanceBand,
   nearest,
   offersFor,
+  offersForIsbn,
   onlineOffers,
-  workLang,
   type OfferView,
 } from '../../../lib/catalogue';
 import { CONTAINER } from '../../../lib/layout';
@@ -29,8 +28,8 @@ import { OfferTabs } from './offer-tabs';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: PageProps<'/books/[id]'>): Promise<Metadata> {
-  const work = getWork((await params).id);
-  return { title: work ? `${work.title} near you` : 'Book not found' };
+  const book = await getBookView((await params).id);
+  return { title: book ? `${book.title} near you` : 'Book not found' };
 }
 
 function OfferCard({
@@ -149,17 +148,22 @@ function OfferList({
 }
 
 export default async function BookPage({ params, searchParams }: PageProps<'/books/[id]'>) {
-  const work = getWork((await params).id);
-  if (!work) notFound();
+  const book = await getBookView((await params).id);
+  if (!book) notFound();
 
   const requested = (await searchParams).isbn;
-  const edition =
-    work.editions.find((e) => e.isbn13 === requested) ?? work.editions[0] ?? notFound();
+  const edition = book.editions.find((e) => e.key === requested) ?? book.editions[0] ?? notFound();
   const now = new Date();
-  const all = offersFor(work.id, now, edition.isbn13);
+  // Shops and prices are still sample data (Near Buy stages); real books get them by ISBN.
+  const all = !edition.isbn13
+    ? []
+    : book.sampleWorkId
+      ? offersFor(book.sampleWorkId, now, edition.isbn13)
+      : offersForIsbn(edition.isbn13, now);
   const close = nearest(all);
   const cheapest = cheapestToOwn(all);
   const flagId = cheapest ? `${cheapest.providerId}-${cheapest.type}` : undefined;
+  const cover = edition.cover ?? book.editions.find((e) => e.cover)?.cover ?? null;
 
   const tabs = [
     { value: 'all', label: 'All', list: all },
@@ -183,9 +187,10 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
       <div className="grid gap-8 md:grid-cols-[14rem_1fr] lg:gap-12">
         <div className="md:sticky md:top-24 md:self-start">
           <BookCover
-            title={work.title}
-            authors={work.authors}
-            lang={workLang(work)}
+            title={book.title}
+            authors={book.authors}
+            src={cover?.large}
+            lang={book.lang}
             size="large"
             className="shadow-lift"
           />
@@ -193,32 +198,45 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
 
         <div className="min-w-0">
           <p className="label-caps text-ink-soft">
-            {[ageLabel(work), ...work.subjects].join(' · ')}
+            {[bookAgeLabel(book), ...book.subjects].join(' · ')}
           </p>
           <h1
-            lang={workLang(work)}
+            lang={book.lang}
             className="mt-2 font-display text-2xl tracking-tight text-ink sm:text-3xl"
           >
-            {work.title}
+            {book.title}
           </h1>
-          {work.subtitle && (
-            <p className="mt-1 font-display text-lg text-ink-soft">{work.subtitle}</p>
+          {book.subtitle && (
+            <p className="mt-1 font-display text-lg text-ink-soft">{book.subtitle}</p>
           )}
-          <p className="mt-3 text-base text-ink">
-            by <span lang={workLang(work)}>{work.authors.join(', ')}</span>
-          </p>
+          {book.authors.length > 0 && (
+            <p className="mt-3 text-base text-ink">
+              by <span lang={book.lang}>{book.authors.join(', ')}</span>
+            </p>
+          )}
 
           <div className="mt-6 grid gap-6 border-y border-rule py-5 sm:grid-cols-[auto_1fr] sm:items-start">
-            {work.editions.length > 1 ? (
-              <EditionPicker editions={work.editions} current={edition.isbn13} />
+            {book.editions.length > 1 ? (
+              <EditionPicker
+                editions={book.editions.map((e) => ({ key: e.key, label: e.label, year: e.year }))}
+                current={edition.key}
+              />
             ) : (
               <p className="text-sm text-ink-soft">One edition: {edition.label}</p>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm sm:justify-self-end">
-              <dt className="text-ink-soft">Publisher</dt>
-              <dd>{edition.publisher}</dd>
-              <dt className="text-ink-soft">Published</dt>
-              <dd className="tabular">{edition.year}</dd>
+              {edition.publisher && (
+                <>
+                  <dt className="text-ink-soft">Publisher</dt>
+                  <dd>{edition.publisher}</dd>
+                </>
+              )}
+              {edition.year && (
+                <>
+                  <dt className="text-ink-soft">Published</dt>
+                  <dd className="tabular">{edition.year}</dd>
+                </>
+              )}
               {edition.pages && (
                 <>
                   <dt className="text-ink-soft">Pages</dt>
@@ -227,19 +245,24 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
               )}
               <dt className="text-ink-soft">Language</dt>
               <dd>{edition.language}</dd>
-              <dt className="text-ink-soft">Format</dt>
-              <dd>{edition.format}</dd>
+              {edition.format && (
+                <>
+                  <dt className="text-ink-soft">Format</dt>
+                  <dd>{edition.format}</dd>
+                </>
+              )}
               <dt className="text-ink-soft">ISBN-13</dt>
-              <dd className="font-mono">{edition.isbn13}</dd>
+              <dd className="font-mono">{edition.isbn13 ?? 'None printed'}</dd>
             </dl>
           </div>
+          <BookOrigin origin={book.origin} now={now} />
 
           <section aria-labelledby="where" className="mt-10">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 id="where" className="font-display text-xl tracking-tight">
                 Where to get it
               </h2>
-              <SampleNote />
+              {all.length > 0 && <SampleNote />}
             </div>
 
             {(close || cheapest) && (
@@ -271,20 +294,59 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
             )}
 
             <div className="mt-6">
-              <OfferTabs
-                tabs={tabs.map((tab) => ({
-                  value: tab.value,
-                  label: tab.label,
-                  count: tab.list.length,
-                  content: (
-                    <OfferList list={tab.list} isbn={edition.isbn13} now={now} flagId={flagId} />
-                  ),
-                }))}
-              />
+              {all.length > 0 ? (
+                <OfferTabs
+                  tabs={tabs.map((tab) => ({
+                    value: tab.value,
+                    label: tab.label,
+                    count: tab.list.length,
+                    content: (
+                      <OfferList
+                        list={tab.list}
+                        isbn={edition.isbn13 ?? ''}
+                        now={now}
+                        flagId={flagId}
+                      />
+                    ),
+                  }))}
+                />
+              ) : (
+                <EmptyState icon={PackageSearch} title="No shop or library has listed it yet">
+                  <p>
+                    Libraries, bookshops and stalls join BookNearBuy one by one. When one near you
+                    lists this book, it shows up here with its price and distance.
+                  </p>
+                </EmptyState>
+              )}
             </div>
           </section>
         </div>
       </div>
     </div>
+  );
+}
+
+const daysAgo = (days: number) =>
+  days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+
+/** Where the book details came from, and how fresh they are. */
+function BookOrigin({ origin, now }: { origin: BookView['origin']; now: Date }) {
+  if (origin.sample) return null;
+  const days = origin.fetchedAt
+    ? Math.floor((now.getTime() - origin.fetchedAt.getTime()) / 86_400_000)
+    : null;
+  return (
+    <p className="mt-3 text-xs text-ink-soft">
+      Book details from{' '}
+      {origin.url ? (
+        <a href={origin.url} className="underline underline-offset-4 hover:text-ink">
+          {origin.name}
+        </a>
+      ) : (
+        origin.name
+      )}
+      {days !== null && `, checked ${daysAgo(days)}`}. Reading ages are our estimate, so check the
+      book itself before you buy.
+    </p>
   );
 }

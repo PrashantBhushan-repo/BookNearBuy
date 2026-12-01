@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
   turbopack: { root: fileURLToPath(new URL('../..', import.meta.url)) },
   // The design system ships TypeScript source; Next compiles it with the app.
   transpilePackages: ['@booknearbuy/ui'],
+  // Covers are served from our own storage through the API, on this site's own address, so
+  // the browser never loads an image from another site and the API stays private.
+  async rewrites() {
+    const api = process.env.API_URL ?? 'http://127.0.0.1:3001';
+    return [
+      { source: '/covers/:editionId/:file', destination: `${api}/api/v1/covers/:editionId/:file` },
+    ];
+  },
 };
 
 export default nextConfig;

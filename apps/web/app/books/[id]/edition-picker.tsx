@@ -7,7 +7,8 @@ export function EditionPicker({
   editions,
   current,
 }: {
-  editions: { isbn13: string; label: string; year: number }[];
+  /** `key` is the ISBN-13, or the edition id for editions without one. */
+  editions: { key: string; label: string; year: number | null }[];
   current: string;
 }) {
   const router = useRouter();
@@ -17,10 +18,10 @@ export function EditionPicker({
     <Select
       label="Edition"
       value={current}
-      onValueChange={(isbn) => router.replace(`${pathname}?isbn=${isbn}`, { scroll: false })}
+      onValueChange={(key) => router.replace(`${pathname}?isbn=${key}`, { scroll: false })}
       options={editions.map((edition) => ({
-        value: edition.isbn13,
-        label: `${edition.label}, ${edition.year}`,
+        value: edition.key,
+        label: edition.year ? `${edition.label}, ${edition.year}` : edition.label,
       }))}
       className="max-w-xs"
     />

@@ -2,6 +2,7 @@ import { BookShelf, FreshnessTag, SearchField, ShelfBook, cn } from '@booknearbu
 import Link from 'next/link';
 import { SampleNote } from '../components/sample-note';
 import { SAMPLE_AREA, type SampleWork } from '../fixtures/sample-data';
+import { bookAgeLabel, listShelfBooks } from '../lib/books';
 import { availabilityLine, getWork, offersFor, workLang } from '../lib/catalogue';
 import { CONTAINER } from '../lib/layout';
 
@@ -12,7 +13,45 @@ function byIds(ids: string[]): SampleWork[] {
   return ids.flatMap((id) => getWork(id) ?? []);
 }
 
-const SHELVES = [
+/**
+ * Shelves from the real catalogue. They are the same for everyone for now: picks for each
+ * child come with the recommendation stages. Each line says plainly what the shelf is.
+ */
+const LIVE_SHELVES: { title: string; why: string; query: Parameters<typeof listShelfBooks>[0] }[] =
+  [
+    {
+      title: 'Stories for ages 7 to 9',
+      why: 'The children’s novels readers log most often, for a child who reads on their own.',
+      query: { age: 8, kind: 'fiction', hasCover: true, limit: 12 },
+    },
+    {
+      title: 'Picture books for ages 6 and 7',
+      why: 'Big pictures and few words, to read together or alone.',
+      query: { kind: 'picture-book', hasCover: true, limit: 12 },
+    },
+    {
+      title: 'For readers aged 12 to 14',
+      why: 'Longer novels for confident readers.',
+      query: { age: 13, kind: 'fiction', hasCover: true, limit: 12 },
+    },
+    {
+      title: 'True stories and how things work',
+      why: 'Non-fiction for curious 10 year olds: animals, space, history and people.',
+      query: { age: 10, kind: 'non-fiction', hasCover: true, limit: 12 },
+    },
+    {
+      title: 'Books in Hindi',
+      why: 'हिंदी में कहानियाँ और किताबें, for every age from 6 to 14.',
+      query: { language: 'hi', limit: 12 },
+    },
+    {
+      title: 'NCERT textbooks for Class 6',
+      why: 'This year’s textbooks, in English. Other languages are on each book’s page.',
+      query: { schoolClass: 6, language: 'en', limit: 12 },
+    },
+  ];
+
+const SAMPLE_SHELVES = [
   {
     title: 'First chapter books for ages 7 to 9',
     why: 'Short chapters and big type, for children just starting to read on their own.',
@@ -55,8 +94,13 @@ const SHELVES = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
   const now = new Date();
+  const live = await Promise.all(
+    LIVE_SHELVES.map(async (shelf) => ({ ...shelf, books: await listShelfBooks(shelf.query) })),
+  );
+  // If the API is down or the catalogue is empty, show the sample shelves instead.
+  const liveShelves = live.filter((shelf) => (shelf.books?.length ?? 0) > 0);
   // The nearest copy of each book, one line per book.
   const nearby = [
     'harry-potter-philosophers-stone',
@@ -155,25 +199,57 @@ export default function HomePage() {
       </section>
 
       <div className={cn(CONTAINER, 'flex flex-col gap-14')}>
-        <SampleNote className="self-start">
-          These shelves preview the layout. Personal recommendations come in the next part of the
-          build.
-        </SampleNote>
-        {SHELVES.map((shelf) => (
-          <BookShelf key={shelf.title} title={shelf.title} why={shelf.why}>
-            {shelf.books.map((work) => (
-              <ShelfBook
-                key={work.id}
-                href={`/books/${work.id}`}
-                title={work.title}
-                authors={work.authors}
-                lang={workLang(work)}
-                meta={availabilityLine(work.id, now)}
-              />
+        {liveShelves.length > 0 ? (
+          <>
+            <p className="max-w-2xl text-sm text-ink-soft">
+              Real books from our catalogue of children’s books. These shelves are the same for
+              everyone for now; picks for your child come in the next part of the build.
+            </p>
+            {liveShelves.map((shelf) => (
+              <BookShelf key={shelf.title} title={shelf.title} why={shelf.why}>
+                {(shelf.books ?? []).map((book) => (
+                  <ShelfBook
+                    key={book.id}
+                    href={`/books/${book.slug}`}
+                    title={book.title}
+                    authors={book.authors}
+                    coverSrc={book.cover?.card}
+                    lang={book.language === 'en' ? undefined : book.language}
+                    meta={bookAgeLabel(book)}
+                  />
+                ))}
+              </BookShelf>
             ))}
-          </BookShelf>
-        ))}
+          </>
+        ) : (
+          <SampleShelves now={now} />
+        )}
       </div>
+    </>
+  );
+}
+
+/** The preview shelves, used only when the catalogue cannot be reached. */
+function SampleShelves({ now }: { now: Date }) {
+  return (
+    <>
+      <SampleNote className="self-start">
+        The catalogue is not reachable, so these shelves show sample books.
+      </SampleNote>
+      {SAMPLE_SHELVES.map((shelf) => (
+        <BookShelf key={shelf.title} title={shelf.title} why={shelf.why}>
+          {shelf.books.map((work) => (
+            <ShelfBook
+              key={work.id}
+              href={`/books/${work.id}`}
+              title={work.title}
+              authors={work.authors}
+              lang={workLang(work)}
+              meta={availabilityLine(work.id, now)}
+            />
+          ))}
+        </BookShelf>
+      ))}
     </>
   );
 }
