@@ -25,6 +25,7 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
     "@booknearbuy/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^5.11.1",

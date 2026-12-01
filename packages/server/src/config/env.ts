@@ -11,14 +11,34 @@ export const baseEnvSchema = z.object({
 });
 export type BaseEnv = z.infer<typeof baseEnvSchema>;
 
+/** Object storage (SeaweedFS locally, S3 or GCS in production) for covers and raw records. */
+export const storageEnvSchema = z.object({
+  S3_ENDPOINT: z.url(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_BUCKET: z.string().min(3),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+});
+export type StorageEnv = z.infer<typeof storageEnvSchema>;
+
 export const apiEnvSchema = baseEnvSchema.extend({
+  ...storageEnvSchema.shape,
   API_HOST: z.string().min(1).default('127.0.0.1'),
   API_PORT: port,
+  /** Bearer token for /admin routes until real login arrives (F5). Long and random. */
+  ADMIN_API_TOKEN: z.string().min(24, 'must be at least 24 characters'),
 });
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export const workerEnvSchema = baseEnvSchema.extend({
+  ...storageEnvSchema.shape,
   HEARTBEAT_INTERVAL_MS: z.coerce.number().int().min(100).default(30_000),
+  /** Open Library asks heavy users to name their app (and a contact) in the User-Agent. */
+  CATALOG_USER_AGENT: z.string().min(3).default("BookNearBuy/0.1 (children's book finder)"),
+  OPEN_LIBRARY_URL: z.url().default('https://openlibrary.org'),
+  OPEN_LIBRARY_COVERS_URL: z.url().default('https://covers.openlibrary.org'),
+  /** Minimum gap between requests to Open Library, per worker process. */
+  OPEN_LIBRARY_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(1_000),
 });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 

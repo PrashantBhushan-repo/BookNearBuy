@@ -5,6 +5,11 @@ const valid = {
   DATABASE_URL: 'postgres://user:secret@localhost:5432/app',
   REDIS_URL: 'redis://localhost:6379',
   API_PORT: '3001',
+  S3_ENDPOINT: 'http://127.0.0.1:8333',
+  S3_BUCKET: 'booknearbuy',
+  S3_ACCESS_KEY_ID: 'key',
+  S3_SECRET_ACCESS_KEY: 'secret',
+  ADMIN_API_TOKEN: 'a-long-enough-local-test-token',
 };
 
 function problemsFor(source: Record<string, string | undefined>): string[] {
@@ -30,7 +35,12 @@ describe('loadEnv', () => {
     expect(problemsFor({})).toEqual([
       'DATABASE_URL is missing',
       'REDIS_URL is missing',
+      'S3_ENDPOINT is missing',
+      'S3_BUCKET is missing',
+      'S3_ACCESS_KEY_ID is missing',
+      'S3_SECRET_ACCESS_KEY is missing',
       'API_PORT is missing',
+      'ADMIN_API_TOKEN is missing',
     ]);
   });
 
@@ -44,6 +54,12 @@ describe('loadEnv', () => {
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(/^REDIS_URL/);
     expect(problems[1]).toMatch(/^API_PORT/);
+  });
+
+  it('refuses a short admin token', () => {
+    expect(problemsFor({ ...valid, ADMIN_API_TOKEN: 'secret' })).toEqual([
+      'ADMIN_API_TOKEN: must be at least 24 characters',
+    ]);
   });
 
   it('does not repeat secret values in the error', () => {

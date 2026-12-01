@@ -19,3 +19,13 @@ export async function startPostgres(): Promise<StartedPostgreSqlContainer> {
 export function startRedis(): Promise<StartedRedisContainer> {
   return new RedisContainer(REDIS_IMAGE).start();
 }
+
+/** Storage settings for tests that build a whole app but never touch real storage. */
+export const TEST_STORAGE_ENV = {
+  S3_ENDPOINT: 'http://127.0.0.1:1',
+  S3_BUCKET: 'booknearbuy-test',
+  S3_ACCESS_KEY_ID: 'test',
+  S3_SECRET_ACCESS_KEY: 'test',
+} as const;
+
+export const TEST_ADMIN_TOKEN = 'test-admin-token-at-least-24-chars';
