@@ -5,7 +5,7 @@ import { Badge } from '../src/components/badge';
 import { BookCover, COVER_PALETTES, typographicCoverStyle } from '../src/components/book-cover';
 import { BookShelf, ShelfBook } from '../src/components/book-shelf';
 import { Button } from '../src/components/button';
-import { TextField } from '../src/components/field';
+import { CheckboxField, TextField } from '../src/components/field';
 import { SearchField } from '../src/components/search-field';
 import { FreshnessTag, PriceTag } from '../src/components/tags';
 import { ThemeToggle } from '../src/components/theme-toggle';
@@ -211,5 +211,20 @@ describe('theme', () => {
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(screen.getByRole('button', { name: 'Theme: Night reading' })).toBeInTheDocument();
+  });
+});
+
+describe('CheckboxField', () => {
+  it('is a labelled checkbox whose label toggles it, with its error announced', async () => {
+    const user = userEvent.setup();
+    render(<CheckboxField label="I am 18 or over" error="Please confirm" />);
+
+    const box = screen.getByRole('checkbox', { name: 'I am 18 or over' });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAccessibleDescription('Please confirm');
+
+    await user.click(screen.getByText('I am 18 or over'));
+    expect(box).toBeChecked();
   });
 });
