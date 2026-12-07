@@ -24,7 +24,9 @@
     "catalogue": "node scripts/catalog.mjs",
     "catalogue:ncert-csv": "node scripts/build-ncert-csv.mjs",
     "ml:data": "pnpm --filter @booknearbuy/ml data:build",
-    "ml:eval": "pnpm --filter @booknearbuy/ml eval"
+    "ml:eval": "pnpm --filter @booknearbuy/ml eval",
+    "ml:ratings": "pnpm --filter @booknearbuy/ml ratings",
+    "ml:scores": "pnpm --filter @booknearbuy/ml scores"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

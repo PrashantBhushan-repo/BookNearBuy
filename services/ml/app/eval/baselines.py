@@ -7,12 +7,14 @@ reading age includes the child's age (CLAUDE.md). Two jobs, as on the website:
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 import numpy as np
 import pandas as pd
 
 from app.eval.profiles import Profile
+from app.popularity.scoring import compute_scores
 
 
 class Recommender(Protocol):
@@ -153,3 +155,50 @@ class CoOccurrence(CountPopularity):
         if len(picked) < k:
             picked += [w for w in self._top(age, {work_id, *picked}, k - len(picked))]
         return picked
+
+
+def _train_ratings(train: pd.DataFrame) -> pd.DataFrame:
+    """Star ratings in the training split only (0 means "to read", not a rating)."""
+    rated = train[train["rating"] > 0]
+    totals = rated.groupby("work_id")["rating"].agg(ratings_count="count", rating_sum="sum")
+    return totals.reset_index()
+
+
+class PopularityBlend(SourcePopularity):
+    """
+    R2's production score: Open Library reach, Bayesian average rating and recent activity
+    (app/popularity/scoring.py). Ratings come from the training split only, so nothing leaks from
+    the test period. There is no BookNearBuy activity offline, so the buzz part is zero here.
+    """
+
+    name = "popularity-blend"
+
+    def __init__(self, catalogue: Catalogue, train: pd.DataFrame) -> None:
+        super().__init__(catalogue)
+        works = catalogue.frame.reset_index()[["work_id", "source_popularity"]]
+        empty = pd.DataFrame(columns=["work_id", "day", "activity"])
+        scores, _ = compute_scores(works, _train_ratings(train), empty, date.today())
+        self.score = dict(zip(scores["work_id"], scores["popularity"], strict=True))
+
+
+class InterestBlend(PopularityBlend):
+    """R2's "Because they like <interest>" shelf: interests and kinds first, then the blend."""
+
+    name = "interest-blend"
+
+    def __init__(self, catalogue: Catalogue, train: pd.DataFrame) -> None:
+        super().__init__(catalogue, train)
+        self.subjects = {
+            str(w): {s.lower() for s in subs} for w, subs in catalogue.frame["subjects"].items()
+        }
+        self.kind = {str(w): str(k) for w, k in catalogue.frame["kind"].items()}
+
+    def for_profile(self, profile: Profile, k: int) -> list[str]:
+        wanted = set(profile.interests)
+        scores = {
+            w: len(self.subjects[w] & wanted)
+            + (0.5 if self.kind[w] in profile.kinds else 0.0)
+            + self.score[w]
+            for w in self.catalogue.ids_for_age(profile.age)
+        }
+        return _ranked(scores, profile.seen, k)
