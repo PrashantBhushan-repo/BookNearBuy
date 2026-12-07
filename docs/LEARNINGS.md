@@ -622,3 +622,50 @@ reading age by hand or hide it with a reason. Every decision goes into an audit 
 2. In `ON CONFLICT DO UPDATE`, what is the difference between `works.age_from` and `excluded.age_from`?
 3. Why must the book update and the audit insert be in one transaction, and why does the
    review route need `SameSiteGuard` while the token-only routes do not?
+
+## Stage R3: content-based recommendations with embeddings (2026-12-07)
+
+**What it is.** Every book's own text (title, subtitle, authors, kind, subject tags) becomes 384
+numbers, an *embedding*, from the multilingual model `intfloat/multilingual-e5-small`. Books about
+similar things get similar numbers, even across languages: The Jungle Book sits next to a Hindi
+jungle story. For each book we precompute the 40 closest books, and the book page shows them as
+"More like this".
+
+**Concepts and decisions**
+- **Embedding and cosine similarity.** Vectors are normalised to length 1, so the dot product of
+  two of them is their cosine: 1 for the same direction, lower for less alike. For 6,546 books
+  an exact matrix product in numpy takes seconds; an approximate index (HNSW) only pays off at
+  hundreds of thousands of books.
+- **pgvector for storage, Python for maths.** Embeddings live in PostgreSQL (`vector(384)`) next
+  to the books they describe, so they are backed up and deleted with them (foreign key, cascade).
+  Similar lists go to a plain table, `work_similar`; the API reads it with an ordinary join and
+  re-checks reading ages and hidden books, exactly like "families also opened".
+- **Incremental by hash.** Each embedding stores a hash of the text *and the model name*. A
+  refresh embeds only books whose hash changed: the first run took 213 s, the next 6.6 s.
+  Changing the model changes every hash, so everything is re-embedded automatically.
+- **Background only, one job at a time.** A worker job asks the ML service to refresh at start-up
+  and daily. The recommendations queue runs one job at a time, so a long refresh never competes
+  with the hourly list rebuild. Nothing is embedded during a user request.
+- **Heavy dependency kept optional.** PyTorch is large. `sentence-transformers` is in an optional
+  uv group (`embed`); CI and tests use `HashingEncoder`, a tiny deterministic stand-in that
+  makes texts with shared words close. The real model is checked by hand and by the report.
+- **A metric is not a decision.** Interest matching by meaning looked harmless by the numbers,
+  and the usual rule would have chosen the loosest setting. Reading the books it added showed a
+  Tamil language textbook on the "space" shelf. We kept keyword shelves. Offline, "more like this"
+  also loses to popularity, because the test readers are adults reading famous books. It ships
+  for a reason the metric cannot see: coverage (every book has a list; pairs covered 0 books).
+- **Reserved words.** A query failed because `similar` is a reserved word in PostgreSQL
+  (`SIMILAR TO`); the CTE was renamed `closest`.
+
+**Trade-offs**
+- Book text is short (no descriptions yet), so thinly tagged books get weak lists. Fetching
+  descriptions from Open Library is allowed and would help; left as a follow-up.
+- Exact search is simple and correct but grows with the square of the catalogue.
+- The model download (about 470 MB) and PyTorch make the ML service heavier to run locally.
+
+**Questions you should be able to answer**
+1. Why is the dot product of two normalised embeddings their cosine similarity, and why do we
+   compare only books whose reading ages overlap?
+2. How does the text hash make the refresh incremental, and what happens when we change the model?
+3. The interest-by-meaning setting passed the metric rule. Why did we still not ship it, and
+   why did "more like this" ship although it scored worse than popularity offline?
