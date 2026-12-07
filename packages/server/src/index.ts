@@ -11,3 +11,5 @@ export * from './storage/object-storage.js';
 export * from './catalog/catalog-records.js';
 export * from './catalog/seed-plan.js';
 export * from './catalog/catalog-queries.js';
+export * from './auth/accounts.js';
+export * from './auth/secrets.js';
