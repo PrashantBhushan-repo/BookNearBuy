@@ -7,6 +7,7 @@ import 'server-only';
 import {
   bookDetailSchema,
   bookListResponseSchema,
+  relatedBooksResponseSchema,
   languageName,
   searchResponseSchema,
   type BookDetail,
@@ -70,6 +71,8 @@ export interface EditionView {
 }
 
 export interface BookView {
+  /** Set for catalogue books (not for sample books): used for anonymous counts. */
+  id?: string;
   slug: string;
   title: string;
   subtitle: string | null;
@@ -95,6 +98,7 @@ function editionLabel(edition: BookDetail['editions'][number]): string {
 
 function fromApi(book: BookDetail): BookView {
   return {
+    id: book.id,
     slug: book.slug,
     title: book.title,
     subtitle: book.subtitle,
@@ -190,4 +194,23 @@ export async function searchCatalogue(params: SearchParams): Promise<SearchRespo
   }
   // Search answers are cached in Redis by the API; the page itself asks every time.
   return fetchJson(`/search?${query}`, searchResponseSchema, { revalidate: 0 });
+}
+
+/** "Families who opened this also opened", from anonymous counts. Empty when there are none. */
+export async function relatedBooksFor(slug: string): Promise<BookSummary[]> {
+  const result = await fetchJson(`/books/${slug}/related`, relatedBooksResponseSchema);
+  return result?.books ?? [];
+}
+
+/** Most opened lately, across everyone, from anonymous counts. */
+export async function trendingBooks(
+  query: { age?: number; days?: number; limit?: number } = {},
+): Promise<BookSummary[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query))
+    if (value !== undefined) params.set(key, String(value));
+  const result = await fetchJson(`/trending?${params}`, relatedBooksResponseSchema, {
+    revalidate: 600,
+  });
+  return result?.books ?? [];
 }

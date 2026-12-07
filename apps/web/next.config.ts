@@ -24,6 +24,7 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/children', destination: `${api}/api/v1/children` },
       { source: '/api/v1/children/:path*', destination: `${api}/api/v1/children/:path*` },
       { source: '/api/v1/account/:path*', destination: `${api}/api/v1/account/:path*` },
+      { source: '/api/v1/activity', destination: `${api}/api/v1/activity` },
     ];
   },
 };

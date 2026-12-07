@@ -50,6 +50,17 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
+          <h2>Anonymous counts</h2>
+          <p>
+            When anyone opens a book page or picks a search result, we add one to that book&rsquo;s
+            count, and note which books are opened in the same visit. We keep only the totals: no
+            account, child, address or device is attached, and the raw events are deleted within
+            seconds. These totals give &ldquo;Most opened this week&rdquo; and &ldquo;Families who
+            opened this also opened&rdquo;. If your browser sends the Global Privacy Control signal,
+            nothing is counted.
+          </p>
+        </section>
+        <section>
           <h2>What we never do</h2>
           <ul>
             <li>Sell or share your data with advertisers.</li>

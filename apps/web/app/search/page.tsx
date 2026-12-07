@@ -4,6 +4,7 @@ import { SearchX } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { SearchResultLink } from '../../components/activity';
 import { SampleNote } from '../../components/sample-note';
 import { bookAgeLabel, searchCatalogue, type SearchParams } from '../../lib/books';
 import { ageLabel, searchWorks, workLang } from '../../lib/catalogue';
@@ -173,13 +174,14 @@ function ResultRow({ book }: { book: BookSummary }) {
         />
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-lg leading-snug">
-            <Link
+            <SearchResultLink
+              workId={book.id}
               href={`/books/${book.slug}`}
               lang={lang}
               className="text-ink hover:underline hover:underline-offset-4"
             >
               {book.title}
-            </Link>
+            </SearchResultLink>
           </h2>
           {book.authors.length > 0 && (
             <p lang={lang} className="text-sm text-ink-soft">
