@@ -7,6 +7,8 @@
     "dev": "uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload",
     "test": "uv run pytest",
     "lint": "uv run ruff check . && uv run ruff format --check .",
-    "typecheck": "uv run mypy"
+    "typecheck": "uv run mypy",
+    "data:build": "uv run python -m app.data.build",
+    "eval": "uv run python -m app.eval.run"
   }
 }

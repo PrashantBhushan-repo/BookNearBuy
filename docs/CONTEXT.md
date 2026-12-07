@@ -84,8 +84,8 @@ PostgreSQL for nearly all data.
 - [x] F2 Design system and app shell (done 2026-12-02, CI green)
 - [x] F3 Book catalogue and import (done 2026-12-02, CI green)
 - [x] F4 Search (done 2026-12-02, CI green)
-- [ ] F5 Users, onboarding, activity events
-- [ ] R1 Training data and eval harness
+- [x] F5 Users, onboarding, activity events (done 2026-12-07)
+- [x] R1 Training data and eval harness (built 2026-12-07)
 - [ ] R2 Cold start and popularity
 - [ ] R3 Content-based (embeddings)
 - [ ] R4 Collaborative filtering
@@ -222,4 +222,8 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   individual child's or person's behaviour; only anonymous counts (views, search clicks, books
   opened in the same visit). Personalisation for children only from the declared profile. Binding
   for the R stages: no per-user histories without raising it with the owner first.
+- 2026-12-07: F5 done (three features merged). R1 built: goodbooks-10k (CC BY-SA 4.0) matched to
+  1,160 of our children's books; evaluation of a home page from a declared profile and of "also
+  opened" from one book. The pipeline in "Key design targets" changes accordingly: no per-user
+  events table; candidates come from content, anonymous co-occurrence and popularity.
 

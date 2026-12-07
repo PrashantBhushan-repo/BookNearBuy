@@ -1,12 +1,11 @@
 # BookNearBuy: status
 
 ## Current stage
-**F5 (parent accounts, child profiles, activity): in progress.** Feature 1, parent accounts, is
-and feature 2, child profiles, are merged; feature 3, anonymous activity counts, is built
-(2026-12-07). After it merges, F5 is complete and the next stage is R1. F1 to F4 are done.
+**R1 (training data and evaluation harness): built 2026-12-07** on `feature/r1-training-data-eval`.
+F1 to F5 are done. Next: R2 (cold start and popularity).
 
-Work now happens feature by feature on `feature/...` branches, merged into `main` when complete
-and CI is green. See `docs/stages/F5.md`.
+Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
+CI is green.
 
 Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading age.
 
@@ -16,7 +15,7 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 | `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week" and "Families who opened this also opened". Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
 | `apps/api` | NestJS + Fastify. Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
 | `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Heartbeat on `system` |
-| `services/ml` | FastAPI; `GET /health` |
+| `services/ml` | FastAPI (`GET /health`), plus offline recommender work: `pnpm ml:data` builds the R1 dataset (our catalogue + goodbooks-10k), `pnpm ml:eval` scores recommenders and writes `services/ml/reports/r1-baselines.md` |
 | `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
 | `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, search, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
@@ -80,6 +79,13 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose down -v` | Stop and **delete all local data** |
 
+## Verified on 2026-12-07 (R1)
+- Dataset: 1,215 goodbooks books matched to 1,160 of our works (250 by ISBN, 965 by title and
+  author); 48,322 readers; 990k train, 113k validation, 252k test rows.
+- Baselines on 3,000 readers (k = 10): home page recall 0.003 (random) to 0.194 (read counts);
+  "also opened" recall up to 0.184 (co-occurrence); 0 age violations for every model.
+- Python: 9 tests, ruff, mypy strict pass.
+
 ## Verified on 2026-12-07 (F5 feature 3: anonymous activity)
 - Tests: worker 30 (stream to counts, raw events deleted, unknown books ignored, pairs only
   inside a visit, visit forgotten after 30 minutes, an unacknowledged event counted exactly once
@@ -140,6 +146,9 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
+- R1: only 1,160 of 6,558 books have reading data (goodbooks-10k is popular books); no time order in
+  the data, so splits are random per reader; evaluation readers are adults reading children's
+  books, a stand-in for children whose reading we never record.
 - Activity: counts are per UTC day; a visit is per browser tab, so a family using two tabs counts
   as two visits; nobody has reviewed the counts for abuse (a script could inflate a book).
 - Accounts: adulthood is self-declared (a DigiLocker age check is needed before rule 10 applies,

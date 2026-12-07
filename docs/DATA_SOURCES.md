@@ -25,9 +25,19 @@ credit it. Update this file before adding a source.
 | Stored | `source = 'ncert'`, `source_ref` = NCERT's book code (for example `fegp1`, Ganita Prakash, Class 6) |
 | First used | 2026-12-02 (stage F3) |
 
+## goodbooks-10k
+| | |
+|---|---|
+| What we take | Books (title, authors, ISBN) and about 6 million ratings and "to read" marks from about 53,000 anonymous readers |
+| How | `pnpm ml:data` downloads books.csv, ratings.csv and to_read.csv once from github.com/zygmuntz/goodbooks-10k into the git-ignored `data/raw/`; SHA-256 of each file goes in the manifest |
+| Permission | Creative Commons Attribution-ShareAlike 4.0 (the repository's LICENSE file). Credit: Zygmunt Zając, goodbooks-10k. Derived data files stay under the same licence if shared; we do not commit or publish them |
+| Use | Offline training and evaluation of recommenders only (R stages). Only books matched to our 6-to-14 catalogue are used. Readers are adults on a public site, not BookNearBuy users |
+| First used | 2026-12-07 (stage R1) |
+
 ## Not used (yet)
 | Source | Why not |
 |---|---|
 | Google Books API | Needs an API key and its terms limit caching; add when Open Library gaps hurt (planned optional fallback) |
 | Open Library monthly dumps | Several GB; the search API is enough for a seed of thousands. Use the dumps if the catalogue grows past tens of thousands |
 | Amazon, Flipkart | Only through their affiliate APIs if accepted; never scraped |
+| UCSD Goodreads children's subset | Larger, but no licence is stated and it was gathered from a site whose terms forbid it |

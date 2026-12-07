@@ -5,6 +5,11 @@ description = "BookNearBuy recommendation service"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "psycopg[binary]>=3.3.9",
+    "pyarrow>=26.0.1",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -30,6 +35,7 @@ files = ["app", "tests"]
 dev = [
     "httpx2>=2.17.0",
     "mypy>=2.4.1",
+    "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
