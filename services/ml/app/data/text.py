@@ -7,7 +7,7 @@ _SERIES = re.compile(r"\s*\((?:[^()]*#\s*\d+[^()]*)\)\s*$")
 
 
 def to_isbn13(raw: str | None) -> str | None:
-    """Any ISBN (10 or 13 digits) to a checked ISBN-13, or None; same rules as the TypeScript side."""
+    """Any ISBN (10 or 13 digits) to a checked ISBN-13, or None, as the TypeScript side does."""
     if not raw:
         return None
     isbn = re.sub(r"[\s-]", "", str(raw)).upper()
