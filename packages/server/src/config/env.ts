@@ -68,6 +68,8 @@ export const workerEnvSchema = baseEnvSchema.extend({
   ML_URL: z.url().default('http://127.0.0.1:8000'),
   /** How often the recommendation lists in Redis are rebuilt, in minutes. */
   FEEDS_REBUILD_MINUTES: z.coerce.number().int().min(1).default(60),
+  /** How often book embeddings and "more like this" lists are refreshed (R3). */
+  CONTENT_REFRESH_HOURS: z.coerce.number().int().min(1).default(24),
 });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 

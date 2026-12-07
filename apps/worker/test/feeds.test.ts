@@ -17,6 +17,11 @@ describe('FeedsProcessor', () => {
   beforeAll(async () => {
     server = createServer((req, res) => {
       calls++;
+      if (req.method === 'POST' && req.url === '/content/refresh') {
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ books: 10, embedded: 2, similar_rows: 380, seconds: 1.5 }));
+        return;
+      }
       if (req.method !== 'POST' || req.url !== '/feeds/rebuild') {
         res.statusCode = 404;
         res.end();
@@ -60,5 +65,21 @@ describe('FeedsProcessor', () => {
   it('refuses an answer that does not look like a rebuild', async () => {
     answer = { status: 200, body: { nonsense: true } };
     await expect(processor().process(job)).rejects.toThrow();
+  });
+
+  it('asks the ML service to refresh book embeddings', async () => {
+    const refresh = { name: 'refresh-content' } as unknown as Job;
+    expect(await processor().process(refresh)).toEqual({
+      books: 10,
+      embedded: 2,
+      similar_rows: 380,
+      seconds: 1.5,
+    });
+  });
+
+  it('refuses a job it does not know', async () => {
+    await expect(processor().process({ name: 'mystery' } as unknown as Job)).rejects.toThrow(
+      /Unknown/,
+    );
   });
 });

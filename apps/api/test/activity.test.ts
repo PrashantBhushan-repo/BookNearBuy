@@ -4,12 +4,14 @@ import {
   addDailyCounts,
   addPairCounts,
   apiEnvSchema,
+  applyReview,
   createDatabase,
   createMemoryStorage,
   loadEnv,
   pairKey,
   runMigrations,
   upsertBook,
+  workSimilar,
   type Database,
 } from '@booknearbuy/server';
 import {
@@ -159,6 +161,28 @@ describe('anonymous activity: /api/v1/activity, /trending, /books/:slug/related'
     ]);
     expect(
       (await app.inject({ method: 'GET', url: '/api/v1/books/nope-x/related' })).statusCode,
+    ).toBe(404);
+  });
+
+  it('lists books like this one, without other ages or hidden books', async () => {
+    // As the ML service would write them: The BFG first, then The Hunger Games.
+    await database.db.insert(workSimilar).values([
+      { workId: ids.m ?? '', similarId: ids.b ?? '', rank: 1, score: 0.9 },
+      { workId: ids.m ?? '', similarId: ids.h ?? '', rank: 2, score: 0.8 },
+    ]);
+    const titles = async () => {
+      const response = await app.inject({ method: 'GET', url: '/api/v1/books/matilda-m/similar' });
+      if (response.statusCode !== 200) throw new Error(response.body);
+      return relatedBooksResponseSchema.parse(response.json()).books.map((b) => b.title);
+    };
+    // The Hunger Games (12 to 14) does not overlap with Matilda's ages.
+    expect(await titles()).toEqual(['The BFG']);
+
+    const hide = { action: 'hide', reason: 'test' } as const;
+    await applyReview(database.db, ids.b ?? '', hide, { kind: 'token' });
+    expect(await titles()).toEqual([]);
+    expect(
+      (await app.inject({ method: 'GET', url: '/api/v1/books/nope-x/similar' })).statusCode,
     ).toBe(404);
   });
 });

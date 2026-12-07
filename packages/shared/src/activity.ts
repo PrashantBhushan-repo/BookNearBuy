@@ -37,6 +37,8 @@ export const trendingQuerySchema = z.object({
 
 export const RECOMMENDATIONS_QUEUE = 'recommendations';
 export const REBUILD_FEEDS_JOB = 'rebuild-feeds';
+/** Embeds new or changed books and rebuilds "more like this" lists (R3). */
+export const REFRESH_CONTENT_JOB = 'refresh-content';
 
 export const shelfSchema = z.object({
   key: z.string(),

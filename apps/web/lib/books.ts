@@ -108,23 +108,45 @@ function fromApi(book: BookDetail): BookView {
     ageTo: book.ageTo,
     subjects: book.subjects.slice(0, 3),
     schoolClass: book.schoolClass,
-    editions: book.editions.map((edition) => ({
-      key: edition.isbn13 ?? edition.id,
-      isbn13: edition.isbn13,
-      label: editionLabel(edition),
-      publisher: edition.publisher,
-      year: edition.publishedYear,
-      pages: edition.pages,
-      format: edition.format,
-      language: languageName(edition.language),
-      cover: edition.cover,
-    })),
+    editions: book.editions.length ? book.editions.map(toEditionView) : [unknownEdition(book)],
     origin: {
       name: SOURCE_NAMES[book.source] ?? book.source,
       url: book.sourceUrl,
       fetchedAt: new Date(book.fetchedAt),
       sample: false,
     },
+  };
+}
+
+function toEditionView(edition: BookDetail['editions'][number]): EditionView {
+  return {
+    key: edition.isbn13 ?? edition.id,
+    isbn13: edition.isbn13,
+    label: editionLabel(edition),
+    publisher: edition.publisher,
+    year: edition.publishedYear,
+    pages: edition.pages,
+    format: edition.format,
+    language: languageName(edition.language),
+    cover: edition.cover,
+  };
+}
+
+/**
+ * A few catalogue books have no edition on record yet (Open Library listed the work without
+ * one). They still get a page, with no ISBN and so no shops, instead of "not found".
+ */
+function unknownEdition(book: BookDetail): EditionView {
+  return {
+    key: 'unknown',
+    isbn13: null,
+    label: 'Edition not known yet',
+    publisher: null,
+    year: null,
+    pages: null,
+    format: null,
+    language: languageName(book.language),
+    cover: null,
   };
 }
 
@@ -199,6 +221,12 @@ export async function searchCatalogue(params: SearchParams): Promise<SearchRespo
 /** "Families who opened this also opened", from anonymous counts. Empty when there are none. */
 export async function relatedBooksFor(slug: string): Promise<BookSummary[]> {
   const result = await fetchJson(`/books/${slug}/related`, relatedBooksResponseSchema);
+  return result?.books ?? [];
+}
+
+/** "More like this": books about similar things, from book text only (R3). */
+export async function similarBooksFor(slug: string): Promise<BookSummary[]> {
+  const result = await fetchJson(`/books/${slug}/similar`, relatedBooksResponseSchema);
   return result?.books ?? [];
 }
 

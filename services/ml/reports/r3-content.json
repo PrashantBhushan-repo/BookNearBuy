@@ -1,0 +1,113 @@
+{
+  "k": 10,
+  "readers": 3000,
+  "books": 6546,
+  "without_embedding": 0,
+  "metric_pick": 0.2,
+  "shipped_share": 0.0,
+  "decision": "Interest matching by meaning is not used on the website. The metric barely moves (NDCG flat, coverage +0.1 points) and a manual check found wrong books: at 20% the space shelf took a Tamil language textbook and a novel about grief; even at 2% it took mostly general science textbooks. Shelves stay keyword-only (R2). 'More like this' ships: every book gets a list, while 'families also opened' needs pairs that most books do not have yet.",
+  "grid": [
+    {
+      "interest_share": 0.0,
+      "ndcg": 0.1089,
+      "coverage": 0.013
+    },
+    {
+      "interest_share": 0.02,
+      "ndcg": 0.1089,
+      "coverage": 0.0133
+    },
+    {
+      "interest_share": 0.05,
+      "ndcg": 0.1083,
+      "coverage": 0.0134
+    },
+    {
+      "interest_share": 0.1,
+      "ndcg": 0.1088,
+      "coverage": 0.0136
+    },
+    {
+      "interest_share": 0.2,
+      "ndcg": 0.1091,
+      "coverage": 0.0142
+    }
+  ],
+  "test": {
+    "count-popularity": {
+      "profile.recall@10": 0.1918,
+      "profile.ndcg@10": 0.161,
+      "profile.hit@10": 0.5073,
+      "profile.author_variety": 0.6523,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1549,
+      "related.ndcg@10": 0.1148,
+      "related.hit@10": 0.4427,
+      "related.author_variety": 0.517,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.0113,
+      "reachable_share": 0.6614,
+      "readers": 3000.0
+    },
+    "co-occurrence": {
+      "profile.recall@10": 0.1918,
+      "profile.ndcg@10": 0.161,
+      "profile.hit@10": 0.5073,
+      "profile.author_variety": 0.6523,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1807,
+      "related.ndcg@10": 0.1382,
+      "related.hit@10": 0.5007,
+      "related.author_variety": 0.575,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.0113,
+      "reachable_share": 0.6614,
+      "readers": 3000.0
+    },
+    "profile-blend": {
+      "profile.recall@10": 0.1574,
+      "profile.ndcg@10": 0.1331,
+      "profile.hit@10": 0.4673,
+      "profile.author_variety": 0.8654,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1354,
+      "related.ndcg@10": 0.105,
+      "related.hit@10": 0.4207,
+      "related.author_variety": 0.8205,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.0144,
+      "reachable_share": 0.6614,
+      "readers": 3000.0
+    },
+    "r3-content": {
+      "profile.recall@10": 0.1574,
+      "profile.ndcg@10": 0.1331,
+      "profile.hit@10": 0.4673,
+      "profile.author_variety": 0.8654,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.0329,
+      "related.ndcg@10": 0.0347,
+      "related.hit@10": 0.1133,
+      "related.author_variety": 0.8777,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.0144,
+      "reachable_share": 0.6614,
+      "readers": 3000.0
+    },
+    "r3-hybrid": {
+      "profile.recall@10": 0.1574,
+      "profile.ndcg@10": 0.1331,
+      "profile.hit@10": 0.4673,
+      "profile.author_variety": 0.8654,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1804,
+      "related.ndcg@10": 0.1381,
+      "related.hit@10": 0.4993,
+      "related.author_variety": 0.5753,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.0144,
+      "reachable_share": 0.6614,
+      "readers": 3000.0
+    }
+  }
+}

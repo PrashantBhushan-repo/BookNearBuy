@@ -6,10 +6,14 @@ import redis
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from app.content.embed import SentenceEncoder
+from app.content.refresh import refresh
 from app.data.catalogue import setting
 from app.feeds.build import RedisLike, rebuild
 
-app = FastAPI(title="BookNearBuy ML service", version="0.2.0")
+app = FastAPI(title="BookNearBuy ML service", version="0.3.0")
+# Loaded on the first refresh and kept for the life of the process.
+encoder = SentenceEncoder()
 
 
 class Health(BaseModel):
@@ -39,4 +43,26 @@ def rebuild_feeds() -> RebuildResult:
         client.close()
     return RebuildResult(
         build=result.build, books=result.books, lists=result.lists, seconds=result.seconds
+    )
+
+
+class ContentRefreshResult(BaseModel):
+    books: int
+    embedded: int
+    similar_rows: int
+    seconds: float
+
+
+@app.post("/content/refresh")
+def refresh_content() -> ContentRefreshResult:
+    """
+    Embeds new or changed books and rebuilds "more like this" lists in PostgreSQL. The first run
+    embeds every book (a few minutes on a laptop CPU); later runs only the changed ones.
+    """
+    result = refresh(encoder)
+    return ContentRefreshResult(
+        books=result.books,
+        embedded=result.embedded,
+        similar_rows=result.similar_rows,
+        seconds=result.seconds,
     )

@@ -3,6 +3,7 @@ import {
   getEditionByIsbn,
   listBooks,
   relatedBooks,
+  similarBooks,
   trendingBooks,
   storedCoverPrefix,
   type Database,
@@ -57,6 +58,14 @@ export class CatalogController {
     const book = await getBookBySlug(this.database.db, validate(slugSchema, slug));
     if (!book) throw new NotFoundException('No book with this id');
     return { books: await relatedBooks(this.database.db, book.id) };
+  }
+
+  /** "More like this": closest by what the book is about (R3), overlapping reading ages only. */
+  @Get('books/:slug/similar')
+  async similar(@Param('slug') slug: string): Promise<{ books: BookSummary[] }> {
+    const book = await getBookBySlug(this.database.db, validate(slugSchema, slug));
+    if (!book) throw new NotFoundException('No book with this id');
+    return { books: await similarBooks(this.database.db, book.id) };
   }
 
   @Get('books/:slug')
