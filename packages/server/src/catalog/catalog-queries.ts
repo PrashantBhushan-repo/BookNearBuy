@@ -411,17 +411,3 @@ export async function trendingBooks(
     limit ${query.limit}`);
   return result.rows.map(toSummary);
 }
-
-/** Book cards for these ids, in the same order; unknown ids are skipped. */
-export async function summariesByIds(db: Db, ids: string[]): Promise<BookSummary[]> {
-  const valid = ids.filter((id) => /^[0-9a-f-]{36}$/.test(id));
-  if (valid.length === 0) return [];
-  const result = await db.execute<SummaryRow>(sql`
-    ${SUMMARY_SELECT}
-    where w.id in (${sql.join(
-      valid.map((id) => sql`${id}::uuid`),
-      sql`, `,
-    )})`);
-  const byId = new Map(result.rows.map((row) => [row.id, toSummary(row)]));
-  return valid.flatMap((id) => byId.get(id) ?? []);
-}

@@ -3,7 +3,6 @@ import {
   check,
   customType,
   date,
-  doublePrecision,
   index,
   integer,
   jsonb,
@@ -372,54 +371,5 @@ export const bookPairs = pgTable(
     primaryKey({ columns: [t.workA, t.workB] }),
     index('book_pairs_b_idx').on(t.workB),
     check('book_pairs_order_ck', sql`${t.workA} < ${t.workB}`),
-  ],
-);
-
-/**
- * Rating totals for a book from an outside source (goodbooks-10k for now), loaded once by the ML
- * service. Ratings are 1 to 5 stars; only the count and the sum are kept, never who rated.
- */
-export const workRatings = pgTable(
-  'work_ratings',
-  {
-    workId: uuid('work_id')
-      .notNull()
-      .references(() => works.id, { onDelete: 'cascade' }),
-    source: text('source').notNull(),
-    ratingsCount: integer('ratings_count').notNull(),
-    ratingSum: integer('rating_sum').notNull(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.workId, t.source] }),
-    check(
-      'work_ratings_sum_ck',
-      sql`${t.ratingsCount} > 0 AND ${t.ratingSum} BETWEEN ${t.ratingsCount} AND 5 * ${t.ratingsCount}`,
-    ),
-  ],
-);
-
-/**
- * Scores the ML service computes every hour from ratings, Open Library readers and our anonymous
- * counts. Shelves and feeds read these instead of working them out per request.
- */
-export const workScores = pgTable(
-  'work_scores',
-  {
-    workId: uuid('work_id')
-      .primaryKey()
-      .references(() => works.id, { onDelete: 'cascade' }),
-    /** Average rating pulled towards the overall average when there are few ratings. */
-    bayesRating: doublePrecision('bayes_rating').notNull(),
-    /** Recent opens and search clicks, each day worth half as much every 3 days. */
-    trending: doublePrecision('trending').notNull(),
-    /** The blend shelves sort by, between 0 and 1. */
-    popularity: doublePrecision('popularity').notNull(),
-    modelVersion: text('model_version').notNull(),
-    computedAt: timestamp('computed_at', { withTimezone: true }).notNull(),
-  },
-  (t) => [
-    index('work_scores_popularity_idx').on(t.popularity),
-    index('work_scores_trending_idx').on(t.trending),
   ],
 );

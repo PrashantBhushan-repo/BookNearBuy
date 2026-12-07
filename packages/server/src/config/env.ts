@@ -64,10 +64,6 @@ export const workerEnvSchema = baseEnvSchema.extend({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.string().min(3).default('BookNearBuy <hello@booknearbuy.local>'),
-  /** The Python ML service. Only the worker calls it, for batch jobs. */
-  ML_URL: z.url().default('http://127.0.0.1:8000'),
-  /** How often book popularity scores are recomputed (default: every hour). */
-  POPULARITY_EVERY_MS: z.coerce.number().int().min(1_000).default(3_600_000),
 });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 

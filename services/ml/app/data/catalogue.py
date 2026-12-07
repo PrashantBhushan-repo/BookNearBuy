@@ -11,27 +11,22 @@ from app.data.paths import REPO_ROOT
 CATALOGUE_SQL = """
 select w.id::text as work_id, w.title, w.author_names, w.subjects, w.kind,
        w.age_from, w.age_to, w.language, w.school_class, w.source_popularity,
-       coalesce(array_remove(array_agg(e.isbn13), null), '{}') as isbns,
-       coalesce(array_remove(array_agg(distinct e.language), null), '{}') as edition_languages
+       coalesce(array_remove(array_agg(e.isbn13), null), '{}') as isbns
 from works w left join editions e on e.work_id = w.id
 group by w.id
 """
 
 
-def setting(name: str) -> str:
-    """A setting from the environment, or from the repository's .env file (for local runs)."""
-    if value := os.environ.get(name):
-        return value
+def database_url() -> str:
+    """DATABASE_URL from the environment, or from the repository's .env file."""
+    if url := os.environ.get("DATABASE_URL"):
+        return url
     env_file = REPO_ROOT / ".env"
     if env_file.exists():
         for line in env_file.read_text(encoding="utf-8").splitlines():
-            if line.startswith(f"{name}="):
+            if line.startswith("DATABASE_URL="):
                 return line.split("=", 1)[1].strip().strip('"')
-    raise RuntimeError(f"{name} is not set and .env has none")
-
-
-def database_url() -> str:
-    return setting("DATABASE_URL")
+    raise RuntimeError("DATABASE_URL is not set and .env has none")
 
 
 def load_catalogue(url: str | None = None) -> pd.DataFrame:

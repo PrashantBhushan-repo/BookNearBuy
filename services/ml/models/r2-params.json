@@ -1,6 +1,0 @@
-{
-  "reads_weight": 0.75,
-  "interest_boost": 0.1,
-  "language_penalty": 0.5,
-  "author_cap": 2
-}

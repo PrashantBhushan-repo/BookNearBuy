@@ -1,41 +1,17 @@
-"""BookNearBuy ML service. Called by workers in the background, never during a user request."""
+"""BookNearBuy ML service. Recommendation endpoints arrive in stages R1 to R8."""
 
 from typing import Literal
 
-import redis
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from app.data.catalogue import setting
-from app.feeds.build import rebuild
-
-app = FastAPI(title="BookNearBuy ML service", version="0.2.0")
+app = FastAPI(title="BookNearBuy ML service", version="0.0.0")
 
 
 class Health(BaseModel):
     status: Literal["ok"]
 
 
-class RebuildResult(BaseModel):
-    build: str
-    books: int
-    lists: int
-    seconds: float
-
-
 @app.get("/health")
 def health() -> Health:
     return Health(status="ok")
-
-
-@app.post("/feeds/rebuild")
-def rebuild_feeds() -> RebuildResult:
-    """Recomputes every recommendation list into Redis (about a second). Used by the worker."""
-    client = redis.Redis.from_url(setting("REDIS_URL"))
-    try:
-        result = rebuild(client)
-    finally:
-        client.close()
-    return RebuildResult(
-        build=result.build, books=result.books, lists=result.lists, seconds=result.seconds
-    )

@@ -57,13 +57,6 @@
       "when": 1796619571235,
       "tag": "0007_anonymous_activity",
       "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1796645475508,
-      "tag": "0008_work_scores",
-      "breakpoints": true
     }
   ]
 }
