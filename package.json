@@ -22,7 +22,9 @@
     "db:generate": "pnpm --filter @booknearbuy/server db:generate",
     "db:studio": "pnpm --filter @booknearbuy/server db:studio",
     "catalogue": "node scripts/catalog.mjs",
-    "catalogue:ncert-csv": "node scripts/build-ncert-csv.mjs"
+    "catalogue:ncert-csv": "node scripts/build-ncert-csv.mjs",
+    "ml:data": "pnpm --filter @booknearbuy/ml data:build",
+    "ml:eval": "pnpm --filter @booknearbuy/ml eval"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

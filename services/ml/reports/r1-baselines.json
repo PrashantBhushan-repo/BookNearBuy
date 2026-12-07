@@ -1,0 +1,107 @@
+{
+  "k": 10,
+  "readers": 3000,
+  "data": {
+    "built_at": "2026-12-07T05:48:53+00:00",
+    "seed": 7,
+    "sources": {
+      "catalogue": "PostgreSQL works and editions (children aged 6 to 14)",
+      "interactions": "goodbooks-10k, CC BY-SA 4.0, github.com/zygmuntz/goodbooks-10k"
+    },
+    "file_sha256": {
+      "books.csv": "4d21d0e0433128657c752e3a3d0405ac0ec11675d6c70c64cb0abf4ab1acb76a",
+      "ratings.csv": "1ee8a97172bd6d97147a30d9cfb3029ac240bd27ba2aa9365981c051c65113f8",
+      "to_read.csv": "d8aa721f08ede9f457f5895439b2415f0d1cb16e86a9e86de3f5f477a6c2fd2f"
+    },
+    "counts": {
+      "catalogue_works": 6558,
+      "goodbooks_books_matched": 1215,
+      "matched_by": {
+        "title": 965,
+        "isbn": 250
+      },
+      "works_with_interactions": 1160,
+      "readers": 48322,
+      "train_rows": 990320,
+      "val_rows": 113252,
+      "test_rows": 252415
+    }
+  },
+  "results": {
+    "random": {
+      "profile.recall@10": 0.0034,
+      "profile.ndcg@10": 0.0029,
+      "profile.hit@10": 0.0217,
+      "profile.author_variety": 0.8785,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.0032,
+      "related.ndcg@10": 0.0025,
+      "related.hit@10": 0.0163,
+      "related.author_variety": 0.879,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.828,
+      "reachable_share": 0.6772,
+      "readers": 3000.0
+    },
+    "open-library-popularity": {
+      "profile.recall@10": 0.1144,
+      "profile.ndcg@10": 0.0796,
+      "profile.hit@10": 0.3647,
+      "profile.author_variety": 0.8618,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.0851,
+      "related.ndcg@10": 0.0619,
+      "related.hit@10": 0.2883,
+      "related.author_variety": 0.8782,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.0085,
+      "reachable_share": 0.6772,
+      "readers": 3000.0
+    },
+    "count-popularity": {
+      "profile.recall@10": 0.1944,
+      "profile.ndcg@10": 0.1638,
+      "profile.hit@10": 0.5063,
+      "profile.author_variety": 0.6529,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1581,
+      "related.ndcg@10": 0.1162,
+      "related.hit@10": 0.4447,
+      "related.author_variety": 0.511,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.011,
+      "reachable_share": 0.6772,
+      "readers": 3000.0
+    },
+    "interest-match": {
+      "profile.recall@10": 0.0792,
+      "profile.ndcg@10": 0.074,
+      "profile.hit@10": 0.268,
+      "profile.author_variety": 0.7773,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1581,
+      "related.ndcg@10": 0.1162,
+      "related.hit@10": 0.4447,
+      "related.author_variety": 0.511,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.2633,
+      "reachable_share": 0.6772,
+      "readers": 3000.0
+    },
+    "co-occurrence": {
+      "profile.recall@10": 0.1944,
+      "profile.ndcg@10": 0.1638,
+      "profile.hit@10": 0.5063,
+      "profile.author_variety": 0.6529,
+      "profile.age_violations": 0.0,
+      "related.recall@10": 0.1838,
+      "related.ndcg@10": 0.1407,
+      "related.hit@10": 0.4993,
+      "related.author_variety": 0.5739,
+      "related.age_violations": 0.0,
+      "profile.coverage": 0.011,
+      "reachable_share": 0.6772,
+      "readers": 3000.0
+    }
+  }
+}
