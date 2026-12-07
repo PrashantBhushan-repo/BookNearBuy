@@ -54,8 +54,9 @@ def main() -> None:
                 "coverage": result["profile.coverage"],
             }
         )
+        row = grid[-1]
         print(
-            f"reads={reads_weight:<4} boost={boost:<4} ndcg={grid[-1]['ndcg']:.4f} coverage={grid[-1]['coverage']:.4f}"
+            f"reads={reads_weight} boost={boost} ndcg={row['ndcg']:.4f} cov={row['coverage']:.4f}"
         )
     # Pure accuracy picks plain popularity (the held-out books are mostly famous ones) and
     # ignores the parent's interests. So: among settings within 5% of the best NDCG, take the one

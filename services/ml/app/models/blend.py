@@ -14,7 +14,7 @@ import pandas as pd
 
 def scaled_log(values: pd.Series) -> pd.Series:
     """log(1 + x), then 0..1 across the catalogue. All zeros stay zeros."""
-    logged = np.log1p(values.astype(float).clip(lower=0))
+    logged = pd.Series(np.log1p(values.astype(float).clip(lower=0).to_numpy()), index=values.index)
     top = float(logged.max())
     return logged / top if top > 0 else logged * 0
 
@@ -24,6 +24,10 @@ def popularity(catalogue: pd.DataFrame, reads: pd.Series, reads_weight: float) -
     One score per work_id (catalogue indexed by work_id). `reads` is a count per work_id; works
     without reads count 0. reads_weight = 1 uses only reads, 0 only Open Library.
     """
-    read_score = scaled_log(reads.reindex(catalogue.index).fillna(0))
+    counts = reads.reindex(catalogue.index).fillna(0)
+    read_score = scaled_log(counts)
     source_score = scaled_log(catalogue["source_popularity"])
+    # No reading data is "unknown", not "nobody reads it". Every Hindi and NCERT book is missing
+    # from goodbooks-10k; scoring them 0 there would halve their rank. They keep their source score.
+    read_score = read_score.where(counts > 0, source_score)
     return reads_weight * read_score + (1 - reads_weight) * source_score

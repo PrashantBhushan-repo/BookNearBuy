@@ -54,9 +54,7 @@ class BuildResult:
     seconds: float
 
 
-def build_lists(
-    catalogue: pd.DataFrame, reads: pd.Series, params: Params
-) -> dict[str, list[str]]:
+def build_lists(catalogue: pd.DataFrame, reads: pd.Series, params: Params) -> dict[str, list[str]]:
     """Every list, by key without the build prefix. Pure: no database, no Redis."""
     indexed = catalogue.set_index("work_id")
     model = ProfileRecommender(indexed, popularity(indexed, reads, params.reads_weight), params)

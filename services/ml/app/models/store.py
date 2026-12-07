@@ -1,4 +1,4 @@
-"""Where tuned settings are kept. Small and committed, so a deploy uses exactly what was evaluated."""
+"""Where tuned settings live: small and committed, so a deploy uses what was evaluated."""
 
 import json
 from pathlib import Path

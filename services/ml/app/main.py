@@ -1,13 +1,13 @@
 """BookNearBuy ML service. Called by workers in the background, never during a user request."""
 
-from typing import Literal
+from typing import Literal, cast
 
 import redis
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 from app.data.catalogue import setting
-from app.feeds.build import rebuild
+from app.feeds.build import RedisLike, rebuild
 
 app = FastAPI(title="BookNearBuy ML service", version="0.2.0")
 
@@ -33,7 +33,8 @@ def rebuild_feeds() -> RebuildResult:
     """Recomputes every recommendation list into Redis (about a second). Used by the worker."""
     client = redis.Redis.from_url(setting("REDIS_URL"))
     try:
-        result = rebuild(client)
+        # redis-py types are wider than the few calls the builder makes.
+        result = rebuild(cast(RedisLike, client))
     finally:
         client.close()
     return RebuildResult(
