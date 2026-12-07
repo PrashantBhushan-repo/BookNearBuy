@@ -412,3 +412,53 @@ child's age to the catalogue, so no book outside their range can appear (the rul
    if they were two separate writes?
 3. Which tables does deleting an account touch, and what in the schema makes that a single
    statement?
+
+## Stage F5, feature 3: anonymous activity (2026-12-07)
+
+### Why counts, not histories
+DPDP Act section 9(3) forbids "tracking or behavioural monitoring of children", even with a
+parent's consent. A history of what one child opened is exactly that. Counts across everyone
+are not about anyone. So events carry only `type`, `workId` and a random `visit` id, and the
+database keeps only totals: views per book per day, and how often two books were opened in the
+same visit. This is also what makes "Families who opened this also opened" work, so the
+recommendation stages still get real signal (item-to-item co-occurrence).
+
+### The visit id
+A random UUID kept in `sessionStorage`: one per browser tab, gone when the tab closes, replaced
+after 30 minutes idle. Not a cookie, never sent with the account, never stored in PostgreSQL. The
+worker keeps the last 10 books per visit in Redis for 30 minutes to find pairs, then Redis expires
+the key.
+
+### Redis Streams and consumer groups
+`XADD` appends an event to a stream; it is fast, so the request never waits for the database. A
+**consumer group** lets the worker read events, process them, and then **acknowledge** (`XACK`).
+Unacknowledged events stay "pending" for that consumer: after a crash, the next run reads its
+pending events first (`XREADGROUP ... 0`) before new ones (`>`). That gives **at-least-once**
+processing; counts are written before the acknowledgement, and the test proves an event read
+before a crash is counted exactly once. `XDEL` then removes the raw events for good, and
+`MAXLEN ~` caps the stream if the worker is ever down.
+
+### BullMQ around the stream
+Our rule is that all background work goes through BullMQ. The stream is read by a BullMQ job that
+repeats every 10 seconds (`upsertJobScheduler`), so it gets the same retries, logs and
+failed-jobs view as every other job, with concurrency 1 so two runs never race.
+
+### Opt-out that needs no account
+Browsers with Global Privacy Control send `Sec-GPC: 1` and set `navigator.globalPrivacyControl`.
+The page sends nothing, and the API records nothing, so either check alone is enough.
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| Options 1 + 3 (Claude's choice, owner delegated) | Clearly within section 9(3); still useful signal | No per-person recommendations, ever, without a new decision |
+| Stream in Redis, counts in PostgreSQL | Fast requests; durable, small totals | Two stores to reason about |
+| Pairs need 2 sightings | One visit proves little and could expose one family's browsing | Fewer suggestions at first |
+| Search clicks count double | Choosing a result says more than opening a page | A tunable guess, to revisit with data |
+
+### Questions you should be able to answer
+1. The worker crashes after saving counts for a batch but before `XACK`. What happens on the next
+   run, and why is the count still right?
+2. Why does `book_pairs` store each pair once with the smaller id first, and what would go wrong if
+   (A, B) and (B, A) were stored separately?
+3. Point to every place a person could be identified in this feature's data, and explain why each
+   one is not there.
