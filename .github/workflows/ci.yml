@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # main, and every feature branch before it is merged.
+    branches: [main, 'feature/**']
   pull_request:
 
 permissions:
