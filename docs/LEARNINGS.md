@@ -462,3 +462,63 @@ The page sends nothing, and the API records nothing, so either check alone is en
    (A, B) and (B, A) were stored separately?
 3. Point to every place a person could be identified in this feature's data, and explain why each
    one is not there.
+
+## Stage R1: training data and evaluation harness (2026-12-07)
+
+### Why measure before building
+A recommender that "looks good" on a few screens can be worse than showing the most popular
+books. So before any model, R1 builds a fixed yardstick: the same data, the same split and the
+same metrics for every model, with a seed so a number can be reproduced months later.
+
+### Where training data comes from when you do not track children
+We never record what a child reads (DPDP section 9(3), our activity policy). Models still need
+examples of "people who read X also read Y". **goodbooks-10k** gives that from adults on a public
+site, under an open licence (CC BY-SA 4.0). Its books are matched to ours by ISBN, then by title
+plus the first author's surname; only books in our 6-to-14 catalogue are used (1,160 books).
+
+### Splitting without leakage
+The data has no dates, so each reader's books are shuffled with a fixed seed and cut: about 70%
+train, 10% validation, 20% test. No (reader, book) pair appears in two sets. Leakage (a test book
+also in training) would make every model look better than it is.
+
+### Two jobs, two inputs
+- **Home page:** the model sees only a declared-style profile (age, languages, top interests,
+  kinds) built from the reader's training books, the same kind of thing a parent fills in.
+- **Also opened:** the model sees one book.
+Both must find the reader's held-out books.
+
+### Metrics
+- **Recall@10**: share of a reader's held-out books in the top 10.
+- **NDCG@10**: like recall, but a hit at the top counts more (divided by log2(position + 1)).
+- **Coverage**: share of the catalogue ever recommended. Popularity scores high recall but shows
+  about 1% of the books to everyone, which is bad for discovery and for small publishers.
+- **Author variety**, and **age violations**, which must be exactly 0 (the house rule).
+- **Reachable share**: only about 68% of held-out books suit the reader's age, so a perfect
+  model's recall is well below 1. Reporting the ceiling keeps the numbers honest.
+
+### What the baselines say
+| Model | Home recall@10 | Also-opened recall@10 | Coverage |
+|---|---|---|---|
+| Random | 0.003 | 0.003 | 0.83 |
+| Open Library popularity | 0.114 | 0.085 | 0.009 |
+| Read-count popularity | 0.194 | 0.158 | 0.011 |
+| Interest match | 0.079 | 0.158 | 0.263 |
+| Co-occurrence | 0.194 | 0.184 | 0.011 |
+Popularity is a strong baseline (it usually is); interest matching is varied but misses. R2 to R5
+must raise recall without collapsing coverage.
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| goodbooks-10k, not the UCSD Goodreads children's set | Clear open licence | Only popular books; 1,160 of ours have data |
+| Random per-reader split | No dates in the data | Cannot test "predict what comes next in time" |
+| Evaluate on 3,000 sampled readers | A run takes about a minute | Small noise between samples; seed fixed |
+| Data files never committed | Size, and the ShareAlike licence | Each machine runs `pnpm ml:data` once |
+
+### Questions you should be able to answer
+1. Why can a popularity baseline have high recall but be a poor recommender for BookNearBuy, and
+   which metric in the report shows it?
+2. What would happen to the scores if the same (reader, book) pair could appear in both train and
+   test, and how does the split prevent it?
+3. Why does the home-page task give models a declared profile instead of the reader's history,
+   even though the history is available in goodbooks-10k?
