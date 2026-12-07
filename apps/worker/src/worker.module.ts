@@ -5,6 +5,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { ActivityModule } from './activity/activity.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { NotifyModule } from './notify/notify.module.js';
+import { RecommendationsModule } from './recommendations/recommendations.module.js';
 import { HeartbeatScheduler } from './system/heartbeat.scheduler.js';
 import { SystemProcessor } from './system/system.processor.js';
 import { WORKER_ENV } from './worker-env.js';
@@ -23,6 +24,7 @@ export class WorkerModule {
         CatalogModule.forRoot(env),
         NotifyModule.forRoot(env),
         ActivityModule.forRoot(env),
+        RecommendationsModule.forRoot(env),
       ],
       providers: [{ provide: WORKER_ENV, useValue: env }, HeartbeatScheduler, SystemProcessor],
     };

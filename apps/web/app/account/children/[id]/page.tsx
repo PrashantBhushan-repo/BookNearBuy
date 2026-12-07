@@ -1,103 +1,24 @@
-import { INTEREST_NAMES, languageName, type BookSummary, type Child } from '@booknearbuy/shared';
 import { BookShelf, EmptyState, ShelfBook, cn } from '@booknearbuy/ui';
 import { BookOpen } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { bookAgeLabel, listShelfBooks, searchCatalogue } from '../../../../lib/books';
+import { bookAgeLabel } from '../../../../lib/books';
 import { CONTAINER } from '../../../../lib/layout';
-import { getChild, getSignedInAccount } from '../../../../lib/session';
+import { getChild, getChildShelves, getSignedInAccount } from '../../../../lib/session';
 
 export const metadata: Metadata = { title: 'Books for your child' };
 export const dynamic = 'force-dynamic';
-
-/** Search words for each interest; the search forgives plurals and partial words. */
-const INTEREST_QUERIES: Partial<Record<Child['interests'][number], string>> = {
-  adventure: 'adventure',
-  funny: 'humorous',
-  mystery: 'mystery',
-  fantasy: 'fantasy',
-  animals: 'animals',
-  science: 'science',
-  space: 'space',
-  history: 'history',
-  mythology: 'mythology',
-  sports: 'sports',
-  olympiads: 'olympiad',
-};
-
-interface Shelf {
-  title: string;
-  why: string;
-  books: BookSummary[];
-}
-
-/**
- * Shelves built only from what the parent told us (age, languages, interests, class), never
- * from what the child clicked: DPDP Act section 9(3) forbids behavioural monitoring of children.
- * Every shelf asks only for books whose reading age includes the child's age.
- */
-async function shelvesFor(child: Child): Promise<Shelf[]> {
-  const age = Math.round((child.age.from + child.age.to) / 2);
-  const requests: Promise<Shelf | null>[] = [
-    listShelfBooks({ age, kind: 'fiction', hasCover: true, limit: 12 }).then((books) => ({
-      title: `Stories for age ${age}`,
-      why: 'Much-read children’s novels that suit this age.',
-      books: books ?? [],
-    })),
-    ...child.interests.map(async (interest) => {
-      if (interest === 'poems' || interest === 'comics') {
-        const books = await listShelfBooks({
-          age,
-          kind: interest === 'poems' ? 'poetry' : 'comics',
-          limit: 12,
-        });
-        return {
-          title: INTEREST_NAMES[interest],
-          why: `Because you said ${child.nickname} enjoys these.`,
-          books: books ?? [],
-        };
-      }
-      const q = INTEREST_QUERIES[interest];
-      if (!q) return null;
-      const result = await searchCatalogue({ q, age, page: 1 });
-      return {
-        title: INTEREST_NAMES[interest],
-        why: `Because you said ${child.nickname} enjoys these.`,
-        books: result?.results.slice(0, 12) ?? [],
-      };
-    }),
-    ...child.languages
-      .filter((language) => language !== 'en')
-      .map(async (language) => ({
-        title: `In ${languageName(language)}`,
-        why: `Books for this age with an edition in ${languageName(language)}.`,
-        books: (await listShelfBooks({ age, language, limit: 12 })) ?? [],
-      })),
-  ];
-  if (child.schoolClass) {
-    requests.push(
-      listShelfBooks({
-        schoolClass: child.schoolClass,
-        language: child.languages[0],
-        limit: 12,
-      }).then((books) => ({
-        title: `Class ${child.schoolClass} textbooks`,
-        why: 'This year’s NCERT books, in the first language you chose.',
-        books: books ?? [],
-      })),
-    );
-  }
-  const shelves = await Promise.all(requests);
-  return shelves.filter((shelf): shelf is Shelf => shelf !== null && shelf.books.length > 0);
-}
 
 export default async function ChildShelvesPage({ params }: PageProps<'/account/children/[id]'>) {
   const { id } = await params;
   if (!(await getSignedInAccount())) redirect(`/login?next=/account/children/${id}`);
   const child = await getChild(id);
   if (!child) notFound();
-  const shelves = await shelvesFor(child);
+  // Built from the parent's declared profile by the recommendation service (stage R2):
+  // precomputed lists in Redis, every shelf limited to the child's age.
+  const result = await getChildShelves(child.id);
+  const shelves = result?.shelves ?? [];
 
   return (
     <div className={cn(CONTAINER, 'py-10')}>

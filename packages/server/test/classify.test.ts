@@ -5,6 +5,7 @@ import {
   inferKind,
   inferReadingAge,
   makeSlug,
+  notForChildren,
 } from '../src/catalog/classify.js';
 
 describe('inferReadingAge', () => {
@@ -141,5 +142,102 @@ describe('helpers', () => {
         'Friendship',
       ]),
     ).toEqual(['Juvenile fiction', 'Friendship']);
+  });
+});
+
+describe('notForChildren', () => {
+  // Real Open Library subjects (2026-12-07) of adult books that had slipped in as 12 to 14.
+  it('excludes books tagged for an adult audience', () => {
+    const hauntingAdeline = [
+      'Dark Romance',
+      'Romance',
+      'Dark',
+      'Spicy',
+      'Smut',
+      'Stalker',
+      'Thriller',
+    ];
+    const itStartsWithUs = ['Contemporary', 'Romance', 'Friendship', 'Fiction', 'Adult'];
+    expect(
+      notForChildren({
+        title: 'Haunting Adeline',
+        authors: ['H. D. Carlton'],
+        subjects: hauntingAdeline,
+      }),
+    ).not.toBeNull();
+    expect(
+      notForChildren({
+        title: 'It Starts with Us',
+        authors: ['Colleen Hoover'],
+        subjects: itStartsWithUs,
+      }),
+    ).not.toBeNull();
+    expect(notForChildren({ title: 'X', authors: [], subjects: ['New Adult', 'Fiction'] })).toBe(
+      'mature topic or adult audience',
+    );
+  });
+
+  it('catches adult titles that Open Library shelves for children', () => {
+    expect(
+      notForChildren({
+        title: 'A Court of Wings and Ruin',
+        authors: ['Sarah J. Maas'],
+        subjects: ["Children's fiction", 'Fantasy fiction'],
+      }),
+    ).toBe('on the adult titles list');
+  });
+
+  it('keeps young adult books, and books about adults, for children', () => {
+    for (const subjects of [
+      ['Young adult fiction', 'Romance'],
+      ['Juvenile fiction', 'Adulthood'],
+      ['Teen fiction', 'Friendship'],
+    ]) {
+      expect(notForChildren({ title: 'Fine', authors: ['Someone'], subjects })).toBeNull();
+    }
+  });
+});
+
+describe('teen signs need a youth tag', () => {
+  it('no longer treats a romance with no children’s or young adult tag as a children’s book', () => {
+    expect(inferReadingAge({ subjects: ['Romance', 'Love stories', 'Fiction'] })).toBeNull();
+    expect(inferReadingAge({ subjects: ['Romance', 'Young adult fiction'] })).toEqual({
+      from: 12,
+      to: 14,
+      source: 'rule',
+    });
+  });
+
+  it('does not read "fifteen" as "teen"', () => {
+    expect(inferReadingAge({ subjects: ['Fifteen', 'Love stories'] })).toBeNull();
+  });
+});
+
+describe('weak adult tags', () => {
+  it('keeps a children’s classic that also carries a stray "ADULT" tag', () => {
+    const tomSawyer = ['Juvenile fiction', 'Mississippi River', 'ADULT', 'Adventure stories'];
+    expect(
+      notForChildren({
+        title: 'The Adventures of Tom Sawyer',
+        authors: ['Mark Twain'],
+        subjects: tomSawyer,
+      }),
+    ).toBeNull();
+    const owlService = ["Children's fiction", 'Adult fiction', 'Magic'];
+    expect(
+      notForChildren({ title: 'The Owl Service', authors: ['Alan Garner'], subjects: owlService }),
+    ).toBeNull();
+  });
+
+  it('still excludes a book whose only audience tag is "Adult"', () => {
+    expect(
+      notForChildren({ title: 'A Novel', authors: ['Someone'], subjects: ['Romance', 'Adult'] }),
+    ).not.toBeNull();
+  });
+
+  it('excludes strong adult tags even next to a youth tag', () => {
+    expect(
+      notForChildren({ title: 'X', authors: [], subjects: ['Young adult fiction', 'Smut'] }),
+    ).not.toBeNull();
   });
 });

@@ -522,3 +522,58 @@ must raise recall without collapsing coverage.
    test, and how does the split prevent it?
 3. Why does the home-page task give models a declared profile instead of the reader's history,
    even though the history is available in goodbooks-10k?
+
+## Stage R2: cold start and popularity (2026-12-07)
+
+### The cold-start problem
+A new child profile has no reading history, and we never record one. So R2 recommends from the
+declared profile: age, languages, interests. That is the cold start: recommending with little or
+no behaviour. Popularity for the age is the backbone; interests and language adjust it.
+
+### Blending signals
+Three signals say "children read this": anonymous views on BookNearBuy, reads by goodbooks-10k
+readers, and Open Library logs. Counts are log-scaled (10,000 reads is not 1,000 times better than
+10) and scaled to 0..1. A book with **no** reading data gets its Open Library score instead of 0:
+missing data is "unknown", not "unpopular". Without this, every Hindi and NCERT book would sink.
+
+### Tuning without fooling yourself
+Settings are chosen on the **validation** split and reported once on the **test** split. If you
+tune on test, the score you report is optimistic. Pure accuracy chose plain popularity and ignored
+interests, because the held-out books are mostly famous; so the rule is "within 5% of the best
+NDCG, take the widest coverage". Choosing the objective is a product decision, not just maths.
+
+### Precompute, then serve
+The ML service writes 183 ranked lists (per age, per age and interest, per age and language) to
+Redis in about 2 seconds. A new build goes under a new id and `rec:current` switches to it in one
+step, so a reader never sees half a build; old builds expire. The API only reads lists and looks up
+book cards: milliseconds, no model in the request. If the lists are missing, it falls back to the
+catalogue so pages always have books.
+
+### Child safety is part of recommending
+Popularity amplifies whatever is in the catalogue: an adult romance mis-shelved as "children's" can
+rank fifth. Before ranking, `notForChildren` removes books with strong adult tags, weak adult tags
+with no youth tag, and a short editorial list. Rules from noisy data need both tests on real
+examples (Haunting Adeline out, Tom Sawyer in) and a person who can overrule them (the admin tool,
+still to come).
+
+### Two sessions, one folder
+Two Claude sessions edited the same working folder and branch at once and nearly overwrote each
+other. Git tracks commits, not who is editing right now. Rule: one session per folder; for
+parallel work, give each a git worktree (its own folder and branch). Save before untangling: the
+mixed state went to a branch first, so nothing could be lost.
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| At most 2 books per author | A shelf of ten Harry Potters helps nobody | Recall 0.192 to 0.156 against plain popularity |
+| Interests as their own shelves | Parents' choices stay visible; the main shelf stays strong | More shelves to show |
+| Lists in Redis, rebuilt hourly | Fast pages, no model in requests (architecture rule) | Up to an hour stale |
+| Editorial adult list in code | Stops known mis-shelved adult books today | Needs an admin tool to scale |
+
+### Questions you should be able to answer
+1. Why does the tuner pick settings on the validation split, and what would be wrong with picking
+   them on the test split?
+2. A Hindi picture book has no goodbooks-10k readers. Walk through how its score is computed now,
+   and what it would have been before the fairness fix.
+3. The ML service is down when the worker starts. What happens to the rebuild job, what does a
+   parent see on "Books for Asha" meanwhile, and how do the lists come back?

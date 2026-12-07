@@ -4,6 +4,7 @@ import {
   CATALOG_QUEUE,
   COVERS_QUEUE,
   NOTIFY_QUEUE,
+  RECOMMENDATIONS_QUEUE,
   SYSTEM_QUEUE,
 } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
@@ -20,6 +21,7 @@ import { AdminController } from './admin.controller.js';
       { name: SYSTEM_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: NOTIFY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: ACTIVITY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
+      { name: RECOMMENDATIONS_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
     ),
   ],
   controllers: [AdminController],

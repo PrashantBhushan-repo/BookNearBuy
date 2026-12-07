@@ -9,6 +9,7 @@ import { CatalogModule } from './catalog/catalog.module.js';
 import { DocsModule } from './docs/docs.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InfrastructureModule } from './infrastructure/infrastructure.module.js';
+import { RecommendationsModule } from './recommendations/recommendations.module.js';
 import { SearchModule } from './search/search.module.js';
 
 @Module({})
@@ -29,6 +30,7 @@ export class AppModule {
         AdminModule,
         AuthModule,
         ActivityModule,
+        RecommendationsModule,
       ],
     };
   }
