@@ -10,6 +10,7 @@ dependencies = [
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.9",
     "pyarrow>=26.0.1",
+    "redis>=8.2.0",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -38,4 +39,5 @@ dev = [
     "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
 ]

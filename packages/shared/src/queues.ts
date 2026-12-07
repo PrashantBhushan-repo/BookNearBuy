@@ -8,3 +8,7 @@ export const heartbeatJobSchema = z.object({
   source: z.literal('scheduler'),
 });
 export type HeartbeatJob = z.infer<typeof heartbeatJobSchema>;
+
+/** Batch jobs the ML service runs. The worker only triggers them; no user request waits on them. */
+export const ML_QUEUE = 'ml';
+export const POPULARITY_JOB = 'popularity';
