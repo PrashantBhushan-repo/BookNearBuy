@@ -1,4 +1,4 @@
-"""Where data lives. Downloads and processed files go to the repository's git-ignored data/ folder."""
+"""Where data lives: downloads and processed files go to the root data/ folder (git-ignored)."""
 
 import os
 from pathlib import Path

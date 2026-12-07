@@ -27,7 +27,12 @@ def split_per_user(
     n = kept.groupby("user_id")["work_id"].transform("size")
     n_test = np.maximum(1, np.floor(n * test_share)).astype(int)
     n_val = np.floor(n * val_share).astype(int)
-    part = np.where(kept["rank"] < n_test, "test", np.where(kept["rank"] < n_test + n_val, "val", "train"))
+    part = np.where(
+        kept["rank"] < n_test, "test", np.where(kept["rank"] < n_test + n_val, "val", "train")
+    )
     kept["part"] = part
     columns = ["user_id", "work_id", "rating"]
-    return {name: kept.loc[kept["part"] == name, columns].reset_index(drop=True) for name in ("train", "val", "test")}
+    return {
+        name: kept.loc[kept["part"] == name, columns].reset_index(drop=True)
+        for name in ("train", "val", "test")
+    }

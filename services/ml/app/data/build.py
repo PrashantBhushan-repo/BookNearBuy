@@ -20,7 +20,10 @@ SEED = 7
 
 
 def to_work_interactions(interactions: pd.DataFrame, mapping: pd.DataFrame) -> pd.DataFrame:
-    """goodbooks book ids to our work ids; a reader's two entries for one work become one (best rating kept)."""
+    """
+    goodbooks book ids to our work ids. A reader's two entries for one work become one, keeping
+    the best rating.
+    """
     merged = interactions.merge(mapping[["book_id", "work_id"]], on="book_id")
     merged = merged.sort_values("rating", ascending=False).drop_duplicates(["user_id", "work_id"])
     return merged[["user_id", "work_id", "rating"]].reset_index(drop=True)

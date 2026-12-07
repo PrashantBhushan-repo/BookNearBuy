@@ -7,7 +7,7 @@ _SERIES = re.compile(r"\s*\((?:[^()]*#\s*\d+[^()]*)\)\s*$")
 
 
 def to_isbn13(raw: str | None) -> str | None:
-    """Any written ISBN (10 or 13 digits) to a checked ISBN-13, or None. Same rules as the TypeScript side."""
+    """Any ISBN (10 or 13 digits) to a checked ISBN-13, or None; same rules as the TypeScript side."""
     if not raw:
         return None
     isbn = re.sub(r"[\s-]", "", str(raw)).upper()
@@ -40,5 +40,9 @@ def normalise_title(title: str) -> str:
 def surname(author: str) -> str:
     """Last word of the first author, lower case: 'J.K. Rowling, Mary GrandPré' gives 'rowling'."""
     first = author.split(",")[0].strip()
-    words = re.sub(r"[^a-z\s]", " ", unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode().lower()).split()
+    words = re.sub(
+        r"[^a-z\s]",
+        " ",
+        unicodedata.normalize("NFKD", first).encode("ascii", "ignore").decode().lower(),
+    ).split()
     return words[-1] if words else ""
