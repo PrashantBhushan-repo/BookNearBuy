@@ -1,4 +1,4 @@
-import { and, eq, like, sql } from 'drizzle-orm';
+import { and, eq, isNull, like, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema.js';
 
@@ -43,7 +43,11 @@ export async function addJobsToImportRun(db: Db, runId: string, jobs: number): P
     .where(eq(schema.importRuns.id, runId));
 }
 
-/** Removes a book (its editions, covers and author links go with it). True if it existed. */
+/**
+ * Removes a book (its editions, covers and author links go with it). True if it existed.
+ * A book an editor has reviewed is never removed by the rules: the editor's decision wins, and
+ * a hidden book must stay in the table (hidden) so that a later import cannot bring it back.
+ */
 export async function deleteWorkBySource(
   db: Db,
   source: string,
@@ -51,7 +55,13 @@ export async function deleteWorkBySource(
 ): Promise<boolean> {
   const rows = await db
     .delete(schema.works)
-    .where(and(eq(schema.works.source, source), eq(schema.works.sourceRef, sourceRef)))
+    .where(
+      and(
+        eq(schema.works.source, source),
+        eq(schema.works.sourceRef, sourceRef),
+        isNull(schema.works.reviewedAt),
+      ),
+    )
     .returning({ id: schema.works.id });
   return rows.length > 0;
 }

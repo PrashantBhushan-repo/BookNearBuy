@@ -40,7 +40,7 @@ function toCover(
   };
 }
 
-interface SummaryRow extends Record<string, unknown> {
+export interface SummaryRow extends Record<string, unknown> {
   id: string;
   slug: string;
   title: string;
@@ -56,7 +56,7 @@ interface SummaryRow extends Record<string, unknown> {
   cover_blurhash: string | null;
 }
 
-const toSummary = (row: SummaryRow): BookSummary => ({
+export const toSummary = (row: SummaryRow): BookSummary => ({
   id: row.id,
   slug: row.slug,
   title: row.title,
@@ -72,14 +72,21 @@ const toSummary = (row: SummaryRow): BookSummary => ({
 /**
  * The columns every book card needs. Authors come in order; the cover is the newest edition
  * that has a stored one. LATERAL lets each subquery see the work it belongs to.
+ *
+ * Every public read (lists, search, ISBN lookup, book page, related, trending, recommendations)
+ * starts here with the default `from`, so leaving hidden books out once hides them everywhere.
+ * PostgreSQL folds the subquery into the outer query, so indexes on works are still used.
+ * Only the review tool passes ALL_WORKS, to show editors the hidden books too.
  */
-const summarySelect = (extraColumns: SQL = sql``) => sql`
+const VISIBLE_WORKS = sql`(select * from works where hidden_at is null)`;
+export const ALL_WORKS = sql`works`;
+export const summarySelect = (extraColumns: SQL = sql``, from: SQL = VISIBLE_WORKS) => sql`
   select w.id, w.slug, w.title, w.kind, w.age_from, w.age_to, w.language, w.school_class,
          a.names as authors,
          c.edition_id as cover_edition_id, c.width as cover_width,
          c.height as cover_height, c.blurhash as cover_blurhash
          ${extraColumns}
-  from works w
+  from ${from} w
   left join lateral (
     select array_agg(au.name order by wa.position) as names
     from work_authors wa join authors au on au.id = wa.author_id

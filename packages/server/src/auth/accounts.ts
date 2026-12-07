@@ -25,6 +25,7 @@ export function toAccount(row: AccountRow): Account {
     displayName: row.displayName,
     emailVerified: row.emailVerifiedAt !== null,
     adultCheck: row.adultCheck as Account['adultCheck'],
+    isAdmin: row.isAdmin,
     createdAt: row.createdAt.toISOString(),
   };
 }

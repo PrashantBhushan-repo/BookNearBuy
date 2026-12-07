@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   customType,
   date,
@@ -73,6 +74,14 @@ export const works = pgTable(
     /** Object-storage key of the raw record this row was built from, to re-process later. */
     rawKey: text('raw_key'),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
+    /**
+     * Set by an editor in the review tool. A hidden book is left out of every public list,
+     * search and recommendation, and imports never bring it back. The reason is for the audit.
+     */
+    hiddenAt: timestamp('hidden_at', { withTimezone: true }),
+    hiddenReason: text('hidden_reason'),
+    /** When an editor last checked this book (approved, re-aged or hid it). */
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -90,7 +99,7 @@ export const works = pgTable(
       'works_kind_ck',
       sql`${t.kind} IN ('fiction', 'picture-book', 'non-fiction', 'textbook', 'poetry', 'comics')`,
     ),
-    check('works_age_source_ck', sql`${t.ageSource} IN ('source', 'rule', 'class')`),
+    check('works_age_source_ck', sql`${t.ageSource} IN ('source', 'rule', 'class', 'editor')`),
     check('works_class_ck', sql`${t.schoolClass} BETWEEN 1 AND 9`),
   ],
 );
@@ -231,6 +240,8 @@ export const accounts = pgTable(
     /** Which version of the terms and privacy notice they accepted. */
     termsVersion: text('terms_version').notNull(),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    /** Editors may use the book review tool. Granted only with the admin token. */
+    isAdmin: boolean('is_admin').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -371,5 +382,29 @@ export const bookPairs = pgTable(
     primaryKey({ columns: [t.workA, t.workB] }),
     index('book_pairs_b_idx').on(t.workB),
     check('book_pairs_order_ck', sql`${t.workA} < ${t.workB}`),
+  ],
+);
+
+/**
+ * Audit trail of the review tool: who changed which book, how, and why. Rows are never edited.
+ * `reviewer` is the editor's account id, or "token" for changes made with ADMIN_API_TOKEN.
+ */
+export const bookReviews = pgTable(
+  'book_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    ageFrom: smallint('age_from'),
+    ageTo: smallint('age_to'),
+    reason: text('reason'),
+    reviewer: text('reviewer').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('book_reviews_work_idx').on(t.workId, t.createdAt),
+    check('book_reviews_action_ck', sql`${t.action} IN ('approve', 'set-age', 'hide', 'unhide')`),
   ],
 );
