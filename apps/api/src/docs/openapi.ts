@@ -6,6 +6,8 @@ import {
   healthResponseSchema,
   searchQuerySchema,
   searchResponseSchema,
+  relatedBooksResponseSchema,
+  trendingQuerySchema,
 } from '@booknearbuy/shared';
 import { z } from 'zod';
 
@@ -88,6 +90,23 @@ export function buildOpenApiDocument(): JsonSchema {
           responses: {
             200: json(bookListResponseSchema, 'Books'),
             400: problem('A parameter is out of range'),
+          },
+        },
+      },
+      '/trending': {
+        get: {
+          summary: 'Most opened books lately, from anonymous counts',
+          parameters: queryParameters(trendingQuerySchema),
+          responses: { 200: json(relatedBooksResponseSchema, 'Books, most opened first') },
+        },
+      },
+      '/books/{slug}/related': {
+        get: {
+          summary: 'Books often opened in the same visit, at overlapping reading ages',
+          parameters: [pathParameter('slug', 'The book id from its URL')],
+          responses: {
+            200: json(relatedBooksResponseSchema, 'Related books'),
+            404: problem('No such book'),
           },
         },
       },

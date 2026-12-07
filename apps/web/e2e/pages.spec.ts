@@ -282,3 +282,46 @@ test('a parent adds a child, sees their shelves, downloads the data and deletes 
   await page.goto('/account');
   await expect(page).toHaveURL(/\/login/);
 });
+
+test('choosing a search result sends two anonymous events, and none with Global Privacy Control', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'phone', 'One run is enough');
+  await page.goto('/search?q=matilda');
+  test.skip(
+    await page.getByText('The catalogue is not reachable').isVisible(),
+    'Needs the real catalogue',
+  );
+
+  const events: Record<string, unknown>[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/v1/activity')) events.push(request.postDataJSON());
+  });
+  await page
+    .getByRole('link', { name: /^Matilda/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Matilda/);
+  await expect.poll(() => events.length).toBe(2);
+
+  expect(events.map((e) => e.type).sort()).toEqual(['book-view', 'search-click']);
+  for (const event of events) {
+    // Only these three fields: nothing about the person.
+    expect(Object.keys(event).sort()).toEqual(['type', 'visit', 'workId']);
+  }
+  expect(events[0]?.visit).toBe(events[1]?.visit);
+
+  // A browser that says "do not sell or share" (Global Privacy Control) is not counted.
+  const quiet = await page.context().newPage();
+  await quiet.addInitScript(() =>
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true }),
+  );
+  const quietEvents: string[] = [];
+  quiet.on('request', (request) => {
+    if (request.url().endsWith('/api/v1/activity')) quietEvents.push(request.url());
+  });
+  await quiet.goto(page.url());
+  await expect(quiet.getByRole('heading', { level: 1 })).toHaveText(/^Matilda/);
+  await quiet.waitForTimeout(1_000);
+  expect(quietEvents).toEqual([]);
+});

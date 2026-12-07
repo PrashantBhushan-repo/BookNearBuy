@@ -364,3 +364,50 @@ function toSearchResponse(
     results: rows.map(toSummary),
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// From anonymous counts
+
+/** A pair must have been seen together this often before we show it: one visit proves little. */
+export const MIN_TOGETHER = 2;
+
+/**
+ * "Families who opened this also opened": books most often opened in the same visit as this one,
+ * whose reading ages overlap with it, so a picture book never leads to a teen novel.
+ */
+export async function relatedBooks(db: Db, workId: string, limit = 12): Promise<BookSummary[]> {
+  const result = await db.execute<SummaryRow>(sql`
+    with source as (select id, age_from, age_to from works where id = ${workId}),
+    related as (
+      select case when p.work_a = s.id then p.work_b else p.work_a end as id, p.together
+      from book_pairs p, source s
+      where (p.work_a = s.id or p.work_b = s.id) and p.together >= ${MIN_TOGETHER}
+    )
+    ${summarySelect(sql`, r.together`)}
+    join related r on r.id = w.id
+    join source s on w.age_from <= s.age_to and w.age_to >= s.age_from
+    order by r.together desc, w.source_popularity desc
+    limit ${limit}`);
+  return result.rows.map(toSummary);
+}
+
+/** Most opened in the last few days, optionally only books that suit a given age. */
+export async function trendingBooks(
+  db: Db,
+  query: { age?: number; days: number; limit: number },
+): Promise<BookSummary[]> {
+  const filters = bookFilters({ age: query.age });
+  const result = await db.execute<SummaryRow>(sql`
+    with recent as (
+      select work_id, sum(views + 2 * search_clicks) as score
+      from book_daily_stats
+      where day > current_date - ${query.days}::int
+      group by work_id
+    )
+    ${summarySelect(sql`, r.score`)}
+    join recent r on r.work_id = w.id
+    ${whereAll(filters)}
+    order by r.score desc, w.source_popularity desc
+    limit ${query.limit}`);
+  return result.rows.map(toSummary);
+}

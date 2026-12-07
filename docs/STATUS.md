@@ -2,8 +2,8 @@
 
 ## Current stage
 **F5 (parent accounts, child profiles, activity): in progress.** Feature 1, parent accounts, is
-merged; feature 2, child profiles with consent and data rights, is built (2026-12-07). Next:
-feature 3, activity, after a decision on what DPDP section 9(3) allows. F1 to F4 are done.
+and feature 2, child profiles, are merged; feature 3, anonymous activity counts, is built
+(2026-12-07). After it merges, F5 is complete and the next stage is R1. F1 to F4 are done.
 
 Work now happens feature by feature on `feature/...` branches, merged into `main` when complete
 and CI is green. See `docs/stages/F5.md`.
@@ -13,15 +13,15 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 ## What exists
 | Part | What it does now |
 |---|---|
-| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
-| `apps/api` | NestJS + Fastify. Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
-| `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Heartbeat on `system` |
+| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week" and "Families who opened this also opened". Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
+| `apps/api` | NestJS + Fastify. Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
+| `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Heartbeat on `system` |
 | `services/ml` | FastAPI; `GET /health` |
 | `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
 | `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, search, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
 | `services/mock-partners` | Placeholder (N4, N5) |
-| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `app_meta`. The database refuses reading ages outside 6 to 14. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
+| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `book_daily_stats`, `book_pairs`, `app_meta`. The database refuses reading ages outside 6 to 14. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
 | Catalogue (local, 2026-12-02) | 6,558 children's books: 5,652 from Open Library, 906 NCERT textbooks (classes 1 to 9, 23 languages); 6,607 editions, 3,912 authors. Covers were still downloading at the time of writing |
 | `seed/catalog/` | `ncert-textbooks.csv`, built by `scripts/build-ncert-csv.mjs` |
 | CI | `.github/workflows/ci.yml`: format, lint, type-check, tests, build, then Playwright + axe |
@@ -80,6 +80,15 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose down -v` | Stop and **delete all local data** |
 
+## Verified on 2026-12-07 (F5 feature 3: anonymous activity)
+- Tests: worker 30 (stream to counts, raw events deleted, unknown books ignored, pairs only
+  inside a visit, visit forgotten after 30 minutes, an unacknowledged event counted exactly once
+  after a crash, no person columns), API 51 (5 for activity: only three fields stored, GPC
+  honoured, malformed and cross-site refused, trending by age, related never across ages).
+- Playwright 76 checks, including: choosing a search result sends exactly two events with only
+  type, book and visit, and a browser with Global Privacy Control sends none.
+- Live: the worker counted the test's events within seconds; the raw stream was empty after.
+
 ## Verified on 2026-12-07 (F5 feature 2: child profiles)
 - Tests: shared 14 (reading age from year or class, form rules), server 56 (profiles with consent,
   other families blocked, limit of 8, export, cascade delete), API 46 (10 for children and data
@@ -131,6 +140,8 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
+- Activity: counts are per UTC day; a visit is per browser tab, so a family using two tabs counts
+  as two visits; nobody has reviewed the counts for abuse (a script could inflate a book).
 - Accounts: adulthood is self-declared (a DigiLocker age check is needed before rule 10 applies,
   about May 2027); no account deletion or data download yet (feature 2); no "signed-in devices"
   list; login rate limits fail open if Redis is down; emails are plain text.

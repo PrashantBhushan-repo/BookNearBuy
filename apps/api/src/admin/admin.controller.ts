@@ -9,6 +9,7 @@ import {
   type ObjectStorage,
 } from '@booknearbuy/server';
 import {
+  ACTIVITY_QUEUE,
   ALL_QUEUES,
   CATALOG_QUEUE,
   COVERS_QUEUE,
@@ -64,12 +65,14 @@ export class AdminController {
     @InjectQueue(COVERS_QUEUE) coversQueue: Queue,
     @InjectQueue(SYSTEM_QUEUE) systemQueue: Queue,
     @InjectQueue(NOTIFY_QUEUE) notifyQueue: Queue,
+    @InjectQueue(ACTIVITY_QUEUE) activityQueue: Queue,
   ) {
     this.queues = {
       [CATALOG_QUEUE]: catalogQueue,
       [COVERS_QUEUE]: coversQueue,
       [SYSTEM_QUEUE]: systemQueue,
       [NOTIFY_QUEUE]: notifyQueue,
+      [ACTIVITY_QUEUE]: activityQueue,
     };
   }
 

@@ -2,6 +2,7 @@ import type { ApiEnv, ObjectStorage } from '@booknearbuy/server';
 import { DEFAULT_JOB_OPTIONS } from '@booknearbuy/server';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
+import { ActivityModule } from './activity/activity.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
@@ -27,6 +28,7 @@ export class AppModule {
         DocsModule,
         AdminModule,
         AuthModule,
+        ActivityModule,
       ],
     };
   }

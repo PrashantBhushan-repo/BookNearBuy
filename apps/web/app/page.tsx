@@ -2,7 +2,7 @@ import { BookShelf, FreshnessTag, SearchField, ShelfBook, cn } from '@booknearbu
 import Link from 'next/link';
 import { SampleNote } from '../components/sample-note';
 import { SAMPLE_AREA, type SampleWork } from '../fixtures/sample-data';
-import { bookAgeLabel, listShelfBooks } from '../lib/books';
+import { bookAgeLabel, listShelfBooks, trendingBooks } from '../lib/books';
 import { availabilityLine, getWork, offersFor, workLang } from '../lib/catalogue';
 import { CONTAINER } from '../lib/layout';
 
@@ -99,6 +99,16 @@ export default async function HomePage() {
   const live = await Promise.all(
     LIVE_SHELVES.map(async (shelf) => ({ ...shelf, books: await listShelfBooks(shelf.query) })),
   );
+  const trending = await trendingBooks({ days: 7, limit: 12 });
+  // A shelf of the week appears only once enough families have opened books.
+  if (trending.length >= 4) {
+    live.unshift({
+      title: 'Most opened this week',
+      why: 'Counted anonymously across every family on BookNearBuy. We do not track who opened what.',
+      query: {},
+      books: trending,
+    });
+  }
   // If the API is down or the catalogue is empty, show the sample shelves instead.
   const liveShelves = live.filter((shelf) => (shelf.books?.length ?? 0) > 0);
   // The nearest copy of each book, one line per book.

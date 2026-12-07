@@ -218,4 +218,8 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   tracking or behavioural monitoring of children even with consent (affects F5 feature 3 and R).
 - 2026-12-07: F5 feature 1 merged. Feature 2 built: child profiles with recorded consent, shelves
   from declared data only, data export and account deletion.
+- 2026-12-07: Activity policy (owner asked Claude to choose): options 1 + 3. Never record an
+  individual child's or person's behaviour; only anonymous counts (views, search clicks, books
+  opened in the same visit). Personalisation for children only from the declared profile. Binding
+  for the R stages: no per-user histories without raising it with the owner first.
 

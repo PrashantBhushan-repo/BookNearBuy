@@ -1,5 +1,7 @@
 import {
   BookCover,
+  BookShelf,
+  ShelfBook,
   EmptyState,
   ProviderCard,
   cn,
@@ -11,7 +13,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PreviewAction } from '../../../components/preview-action';
 import { SampleNote } from '../../../components/sample-note';
-import { bookAgeLabel, getBookView, type BookView } from '../../../lib/books';
+import { BookViewBeacon } from '../../../components/activity';
+import { bookAgeLabel, getBookView, relatedBooksFor, type BookView } from '../../../lib/books';
 import {
   cheapestToOwn,
   groupByDistanceBand,
@@ -164,6 +167,7 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
   const cheapest = cheapestToOwn(all);
   const flagId = cheapest ? `${cheapest.providerId}-${cheapest.type}` : undefined;
   const cover = edition.cover ?? book.editions.find((e) => e.cover)?.cover ?? null;
+  const related = book.origin.sample ? [] : await relatedBooksFor(book.slug);
 
   const tabs = [
     { value: 'all', label: 'All', list: all },
@@ -322,6 +326,28 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
           </section>
         </div>
       </div>
+
+      {related.length > 0 && (
+        <div className="mt-16">
+          <BookShelf
+            title="Families who opened this also opened"
+            why="Counted anonymously across everyone, for readers of a similar age. We do not track who opened what."
+          >
+            {related.map((other) => (
+              <ShelfBook
+                key={other.id}
+                href={`/books/${other.slug}`}
+                title={other.title}
+                authors={other.authors}
+                coverSrc={other.cover?.card}
+                lang={other.language === 'en' ? undefined : other.language}
+                meta={bookAgeLabel(other)}
+              />
+            ))}
+          </BookShelf>
+        </div>
+      )}
+      {book.id && <BookViewBeacon workId={book.id} />}
     </div>
   );
 }
