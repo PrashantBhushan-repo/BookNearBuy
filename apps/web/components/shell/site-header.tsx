@@ -1,12 +1,14 @@
 import { SearchField, ThemeToggle, Wordmark, cn } from '@booknearbuy/ui';
 import Link from 'next/link';
 import { CONTAINER } from '../../lib/layout';
+import { getSignedInAccount } from '../../lib/session';
 import { AccountMenu } from './account-menu';
 import { LocationChip } from './location-chip';
 import { MobileNav } from './mobile-nav';
 import { PRIMARY_LINKS } from './nav-links';
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  const account = await getSignedInAccount();
   return (
     <header className="sticky top-0 z-(--z-header) border-b border-rule bg-paper">
       <a
@@ -38,7 +40,7 @@ export function SiteHeader() {
         <LocationChip className="hidden max-w-56 lg:inline-flex" />
         <div className="ml-auto flex items-center md:ml-0">
           <ThemeToggle />
-          <AccountMenu />
+          <AccountMenu account={account} />
         </div>
       </div>
       {/* Small screens: search and location get a row of their own. */}

@@ -1,0 +1,54 @@
+import type { Metadata } from 'next';
+import { AccountPage } from '../../components/account/account-page';
+
+export const metadata: Metadata = { title: 'Privacy notice' };
+
+/**
+ * A plain notice of what we keep and why (DPDP Act 2023, section 5). This is a learning project;
+ * a public launch would need this reviewed by a lawyer.
+ */
+export default function PrivacyPage() {
+  return (
+    <AccountPage eyebrow="Last updated 7 December 2026" title="Privacy notice">
+      <div className="flex flex-col gap-6 text-base text-ink [&_h2]:font-display [&_h2]:text-lg [&_p]:mt-2 [&_p]:text-ink-soft [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:text-ink-soft">
+        <section>
+          <h2>Who has an account</h2>
+          <p>
+            Only parents and guardians aged 18 or over. Children never sign up themselves. You add
+            them to your account, and you decide what is kept about them.
+          </p>
+        </section>
+        <section>
+          <h2>What we keep about you</h2>
+          <ul>
+            <li>Your email address, to sign you in and to send you account emails.</li>
+            <li>
+              Your password, stored only as a one-way hash that cannot be turned back into it.
+            </li>
+            <li>Your first name, if you give it.</li>
+            <li>
+              The date you confirmed you are 18 or over, and the version of this notice you
+              accepted.
+            </li>
+            <li>When you last signed in, and your sign-in sessions.</li>
+          </ul>
+          <p>We do not keep your phone number, address or the network address you sign in from.</p>
+        </section>
+        <section>
+          <h2>What we never do</h2>
+          <ul>
+            <li>Sell or share your data with advertisers.</li>
+            <li>Show advertising aimed at children, or track children across other websites.</li>
+          </ul>
+        </section>
+        <section>
+          <h2>Your choices</h2>
+          <p>
+            You can see what we keep, download it, or delete your account and everything with it.
+            Write to hello@booknearbuy.local until these controls are on your account page.
+          </p>
+        </section>
+      </div>
+    </AccountPage>
+  );
+}

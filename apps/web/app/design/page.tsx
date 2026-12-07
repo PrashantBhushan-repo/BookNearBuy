@@ -20,6 +20,7 @@ import {
   TabsList,
   TabsTrigger,
   TextField,
+  CheckboxField,
   Wordmark,
   cn,
 } from '@booknearbuy/ui';
@@ -186,6 +187,11 @@ export default function DesignPage() {
             />
             <TextField label="Price (₹)" defaultValue="-40" error="A price can't be below zero." />
             <TextField label="Shop name" defaultValue="Ruled Margin Books" disabled />
+            <CheckboxField label="I am 18 or over and this child's parent or guardian" />
+            <CheckboxField
+              label="I accept the terms and privacy notice"
+              error="Please accept to continue."
+            />
             <Select
               label="Condition"
               placeholder="Choose condition"

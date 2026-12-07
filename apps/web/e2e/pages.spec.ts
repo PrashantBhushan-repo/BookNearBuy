@@ -11,6 +11,11 @@ const PAGES = [
   ['/admin', 'admin'],
   ['/design', 'design'],
   ['/books/no-such-book', 'not-found'],
+  ['/signup', 'signup'],
+  ['/login', 'login'],
+  ['/forgot-password', 'forgot-password'],
+  ['/verify-email?token=short', 'verify-email-bad-link'],
+  ['/privacy', 'privacy'],
 ] as const;
 
 function collectErrors(page: Page): string[] {
@@ -152,4 +157,65 @@ test('a book on the first home shelf opens its page', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
   await expect(page.getByText(/^(Ages? \d+|Class \d)/).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Where to get it' })).toBeVisible();
+});
+
+const MAILPIT = 'http://127.0.0.1:8025';
+
+/** The newest email Mailpit caught for an address, or null. */
+async function latestEmail(to: string): Promise<string | null> {
+  const list = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)
+    .then((r) => r.json() as Promise<{ messages?: { ID: string }[] }>)
+    .catch(() => null);
+  const id = list?.messages?.[0]?.ID;
+  if (!id) return null;
+  const message = (await fetch(`${MAILPIT}/api/v1/message/${id}`).then((r) => r.json())) as {
+    Text: string;
+  };
+  return message.Text;
+}
+
+// Needs the API, the worker and Mailpit (pnpm dev + docker compose); skipped in CI, which has none.
+test('a parent signs up, confirms by email, signs out and back in', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'One run is enough');
+  const mailpitUp = await fetch(`${MAILPIT}/readyz`)
+    .then((r) => r.ok)
+    .catch(() => false);
+  test.skip(!mailpitUp, 'Mailpit is not running');
+
+  const email = `parent-${Date.now()}@example.com`;
+  const password = 'a sentence that is long enough';
+  await page.goto('/signup');
+  await page.getByLabel('Your first name').fill('Meera');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByLabel(/I am 18 or over/).check();
+  await page.getByLabel(/privacy notice/).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const sent = page.getByText(/We sent a link to/);
+  const problem = page.getByRole('alert');
+  await expect(sent.or(problem)).toBeVisible({ timeout: 10_000 });
+  const problemText = (await problem.isVisible()) ? await problem.textContent() : '';
+  test.skip(/could not reach|went wrong/.test(problemText ?? ''), 'The API is not running');
+  expect(problemText, 'the form showed a problem').toBe('');
+
+  // The worker sends the email; Mailpit catches it.
+  let text: string | null = null;
+  await expect
+    .poll(async () => (text = await latestEmail(email)), { timeout: 15_000 })
+    .not.toBeNull();
+  const token = /verify-email\?token=([A-Za-z0-9_-]{43})/.exec(text ?? '')?.[1] ?? '';
+  await page.goto(`/verify-email?token=${token}`);
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hello, Meera');
+  await expect(page.getByText('Your email is confirmed.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/login\?next=(%2F|\/)account$/);
+
+  await page.getByLabel('Email').fill(email.toUpperCase());
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hello, Meera');
 });
