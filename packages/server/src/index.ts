@@ -14,3 +14,4 @@ export * from './catalog/catalog-queries.js';
 export * from './auth/accounts.js';
 export * from './auth/secrets.js';
 export * from './auth/children.js';
+export * from './catalog/activity-counts.js';

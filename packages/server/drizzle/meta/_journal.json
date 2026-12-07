@@ -50,6 +50,13 @@
       "when": 1796617871276,
       "tag": "0006_child_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796619571235,
+      "tag": "0007_anonymous_activity",
+      "breakpoints": true
     }
   ]
 }

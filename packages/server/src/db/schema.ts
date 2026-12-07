@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   check,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -333,5 +334,42 @@ export const consents = pgTable(
   (t) => [
     index('consents_account_idx').on(t.accountId),
     check('consents_purpose_ck', sql`${t.purpose} IN ('child-profile')`),
+  ],
+);
+
+/** Anonymous counts per book per day. No person, visit or device is stored. */
+export const bookDailyStats = pgTable(
+  'book_daily_stats',
+  {
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    views: integer('views').notNull().default(0),
+    searchClicks: integer('search_clicks').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.workId, t.day] }), index('book_daily_stats_day_idx').on(t.day)],
+);
+
+/**
+ * How often two books were opened in the same visit, counted across everyone. Stored once per
+ * pair with the smaller id first, so (A, B) and (B, A) are the same row.
+ */
+export const bookPairs = pgTable(
+  'book_pairs',
+  {
+    workA: uuid('work_a')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    workB: uuid('work_b')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    together: integer('together').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workA, t.workB] }),
+    index('book_pairs_b_idx').on(t.workB),
+    check('book_pairs_order_ck', sql`${t.workA} < ${t.workB}`),
   ],
 );
