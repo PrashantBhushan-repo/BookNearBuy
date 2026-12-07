@@ -35,6 +35,21 @@ export default function PrivacyPage() {
           <p>We do not keep your phone number, address or the network address you sign in from.</p>
         </section>
         <section>
+          <h2>What we keep about your children</h2>
+          <ul>
+            <li>Only if you agree, child by child: a first name or nickname you choose.</li>
+            <li>
+              Their year of birth or school class, school board and reading level, if you give them.
+            </li>
+            <li>The languages they read and what they enjoy, from fixed lists.</li>
+            <li>The date you agreed, and the wording you agreed to.</li>
+          </ul>
+          <p>
+            We use this only to choose books for their age and languages. We do not record what a
+            child searches, opens or clicks.
+          </p>
+        </section>
+        <section>
           <h2>What we never do</h2>
           <ul>
             <li>Sell or share your data with advertisers.</li>
@@ -44,8 +59,9 @@ export default function PrivacyPage() {
         <section>
           <h2>Your choices</h2>
           <p>
-            You can see what we keep, download it, or delete your account and everything with it.
-            Write to hello@booknearbuy.local until these controls are on your account page.
+            On your account page you can download everything we keep as a file, change or delete any
+            child&rsquo;s profile (which withdraws your consent for it), and delete your account
+            with everything in it. Deleting is immediate and cannot be undone.
           </p>
         </section>
       </div>

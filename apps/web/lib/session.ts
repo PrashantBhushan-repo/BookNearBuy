@@ -1,5 +1,12 @@
 import 'server-only';
-import { meResponseSchema, SESSION_COOKIE, type Account } from '@booknearbuy/shared';
+import {
+  childListResponseSchema,
+  childSchema,
+  meResponseSchema,
+  SESSION_COOKIE,
+  type Account,
+  type Child,
+} from '@booknearbuy/shared';
 import { cookies } from 'next/headers';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
@@ -22,4 +29,33 @@ export async function getSignedInAccount(): Promise<Account | null> {
   } catch {
     return null;
   }
+}
+
+async function getWithSession<T>(path: string, parse: (data: unknown) => T): Promise<T | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const response = await fetch(`${API_URL}/api/v1/${path}`, {
+      headers: { cookie: `${SESSION_COOKIE}=${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return null;
+    return parse(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+/** The signed-in parent's children, or null when not signed in or the API is away. */
+export function getChildren(): Promise<Child[] | null> {
+  return getWithSession('children', (data) => childListResponseSchema.parse(data).children);
+}
+
+/** One of the parent's own children, or null. */
+export function getChild(id: string): Promise<Child | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.resolve(null);
+  return getWithSession(`children/${id}`, (data) =>
+    childSchema.parse((data as { child: unknown }).child),
+  );
 }

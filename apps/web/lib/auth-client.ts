@@ -19,15 +19,31 @@ const FIELD_NAMES: Record<string, string> = {
   displayName: 'Name',
   confirmAdult: '',
   acceptTerms: '',
+  consent: '',
+  nickname: 'Name',
+  birthYear: 'Year of birth',
+  'child.nickname': 'Name',
+  'child.birthYear': 'Year of birth',
+  'child.languages': 'Languages:',
+  languages: 'Languages:',
 };
 
-export async function postAuth(path: string, body: object = {}): Promise<AuthResult> {
+export function postAuth(path: string, body: object = {}): Promise<AuthResult> {
+  return callApi('POST', `auth/${path}`, body);
+}
+
+/** Any signed-in call from the browser: children, account. */
+export async function callApi(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body?: object,
+): Promise<AuthResult> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1/auth/${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+    response = await fetch(`/api/v1/${path}`, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
     return {

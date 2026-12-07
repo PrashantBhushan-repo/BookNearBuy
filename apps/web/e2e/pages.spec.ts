@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 const PAGES = [
   ['/', 'home'],
@@ -16,6 +16,7 @@ const PAGES = [
   ['/forgot-password', 'forgot-password'],
   ['/verify-email?token=short', 'verify-email-bad-link'],
   ['/privacy', 'privacy'],
+  ['/account-deleted', 'account-deleted'],
 ] as const;
 
 function collectErrors(page: Page): string[] {
@@ -175,14 +176,18 @@ async function latestEmail(to: string): Promise<string | null> {
 }
 
 // Needs the API, the worker and Mailpit (pnpm dev + docker compose); skipped in CI, which has none.
-test('a parent signs up, confirms by email, signs out and back in', async ({ page }, info) => {
+/**
+ * Signs up a new parent and confirms the email through Mailpit. Needs the API, the worker and
+ * Mailpit (pnpm dev + docker compose); skips the test when they are not there, as in CI.
+ */
+async function signUpAndConfirm(page: Page, info: TestInfo) {
   test.skip(info.project.name === 'phone', 'One run is enough');
   const mailpitUp = await fetch(`${MAILPIT}/readyz`)
     .then((r) => r.ok)
     .catch(() => false);
   test.skip(!mailpitUp, 'Mailpit is not running');
 
-  const email = `parent-${Date.now()}@example.com`;
+  const email = `parent-${Date.now()}-${Math.round(Math.random() * 1e6)}@example.com`;
   const password = 'a sentence that is long enough';
   await page.goto('/signup');
   await page.getByLabel('Your first name').fill('Meera');
@@ -205,8 +210,12 @@ test('a parent signs up, confirms by email, signs out and back in', async ({ pag
     .not.toBeNull();
   const token = /verify-email\?token=([A-Za-z0-9_-]{43})/.exec(text ?? '')?.[1] ?? '';
   await page.goto(`/verify-email?token=${token}`);
-
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hello, Meera');
+  return { email, password };
+}
+
+test('a parent signs up, confirms by email, signs out and back in', async ({ page }, info) => {
+  const { email, password } = await signUpAndConfirm(page, info);
   await expect(page.getByText('Your email is confirmed.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -218,4 +227,58 @@ test('a parent signs up, confirms by email, signs out and back in', async ({ pag
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hello, Meera');
+});
+
+test('a parent adds a child, sees their shelves, downloads the data and deletes the account', async ({
+  page,
+}, info) => {
+  const { password } = await signUpAndConfirm(page, info);
+  const year = new Date().getFullYear();
+
+  // Without the consent box ticked, nothing is saved.
+  await page.getByRole('link', { name: 'Add a child' }).click();
+  await page.getByLabel('What do you call them?').fill('Asha');
+  await page.getByRole('combobox', { name: 'Year of birth' }).click();
+  await page.getByRole('option', { name: String(year - 8), exact: true }).click();
+  await page.getByLabel('Hindi').check();
+  await page.getByLabel('Animals and nature').check();
+  await page.getByRole('button', { name: 'Add child' }).click();
+  await expect(page.getByText('Please agree so we can keep this profile.')).toBeVisible();
+
+  await page.getByLabel(/I agree that BookNearBuy keeps this profile/).check();
+  await page.screenshot({ path: 'e2e/screenshots/desktop-light-child-form.png', fullPage: true });
+  await page.getByRole('button', { name: 'Add child' }).click();
+  await expect(page.getByRole('link', { name: 'Books for Asha' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Books for Asha' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Books for Asha');
+  await expect(page.getByText('Ages 7 to 8')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Stories for age 8' })).toBeVisible();
+  await page.screenshot({
+    path: 'e2e/screenshots/desktop-light-child-shelves.png',
+    fullPage: true,
+  });
+
+  // The download is a JSON file with the child and the consent in it.
+  await page.goto('/account');
+  const download = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Download my data' }).click(),
+  ]).then(([d]) => d);
+  const data = JSON.parse(
+    await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString()),
+  );
+  expect(data.children[0]).toMatchObject({
+    nickname: 'Asha',
+    languages: ['en', 'hi'],
+    interests: ['animals'],
+  });
+  expect(data.consents[0]).toMatchObject({ purpose: 'child-profile', childNickname: 'Asha' });
+
+  await page.getByRole('link', { name: 'Delete my account' }).click();
+  await page.getByLabel('Your password').fill(password);
+  await page.getByRole('button', { name: /Delete my account and everything/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your account is deleted');
+  await page.goto('/account');
+  await expect(page).toHaveURL(/\/login/);
 });

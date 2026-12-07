@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
       // Account routes are called from the browser, so they go through this site's own address:
       // the session cookie then belongs to this site, never to the API's.
       { source: '/api/v1/auth/:path*', destination: `${api}/api/v1/auth/:path*` },
+      { source: '/api/v1/children', destination: `${api}/api/v1/children` },
+      { source: '/api/v1/children/:path*', destination: `${api}/api/v1/children/:path*` },
+      { source: '/api/v1/account/:path*', destination: `${api}/api/v1/account/:path*` },
     ];
   },
 };
