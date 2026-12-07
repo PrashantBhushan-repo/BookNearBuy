@@ -253,7 +253,7 @@ test('a parent adds a child, sees their shelves, downloads the data and deletes 
   await page.getByRole('link', { name: 'Books for Asha' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Books for Asha');
   await expect(page.getByText('Ages 7 to 8')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Stories for age 8' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Popular for age 8' })).toBeVisible();
   await page.screenshot({
     path: 'e2e/screenshots/desktop-light-child-shelves.png',
     fullPage: true,

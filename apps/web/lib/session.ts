@@ -1,11 +1,13 @@
 import 'server-only';
 import {
   childListResponseSchema,
+  childShelvesResponseSchema,
   childSchema,
   meResponseSchema,
   SESSION_COOKIE,
   type Account,
   type Child,
+  type ChildShelvesResponse,
 } from '@booknearbuy/shared';
 import { cookies } from 'next/headers';
 
@@ -57,5 +59,13 @@ export function getChild(id: string): Promise<Child | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.resolve(null);
   return getWithSession(`children/${id}`, (data) =>
     childSchema.parse((data as { child: unknown }).child),
+  );
+}
+
+/** Shelves for one of the parent's children, from the precomputed recommendation lists. */
+export function getChildShelves(id: string): Promise<ChildShelvesResponse | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.resolve(null);
+  return getWithSession(`recommendations/children/${id}`, (data) =>
+    childShelvesResponseSchema.parse(data),
   );
 }
