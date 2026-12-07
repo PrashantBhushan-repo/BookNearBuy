@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/children/:path*', destination: `${api}/api/v1/children/:path*` },
       { source: '/api/v1/account/:path*', destination: `${api}/api/v1/account/:path*` },
       { source: '/api/v1/activity', destination: `${api}/api/v1/activity` },
+      // Only the review tool's own routes; the token-only admin routes stay private.
+      {
+        source: '/api/v1/admin/review/:path*',
+        destination: `${api}/api/v1/admin/review/:path*`,
+      },
     ];
   },
 };

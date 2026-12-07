@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const PAGES = [
   ['/', 'home'],
@@ -324,4 +325,61 @@ test('choosing a search result sends two anonymous events, and none with Global 
   await expect(quiet.getByRole('heading', { level: 1 })).toHaveText(/^Matilda/);
   await quiet.waitForTimeout(1_000);
   expect(quietEvents).toEqual([]);
+});
+
+/** The admin token from the environment or the repository's .env file, for local runs. */
+function adminToken(): string | null {
+  if (process.env.ADMIN_API_TOKEN) return process.env.ADMIN_API_TOKEN;
+  try {
+    const line = readFileSync(new URL('../../../.env', import.meta.url), 'utf8')
+      .split(/\r?\n/)
+      .find((l) => l.startsWith('ADMIN_API_TOKEN='));
+    return line ? line.slice('ADMIN_API_TOKEN='.length).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+test('an editor opens book review; a parent cannot', async ({ page }, info) => {
+  const { email } = await signUpAndConfirm(page, info);
+  await page.goto('/admin/review');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Book review is for editors');
+
+  const token = adminToken();
+  test.skip(!token, 'No ADMIN_API_TOKEN to make the account an editor');
+  const granted = await fetch(
+    `${process.env.API_URL ?? 'http://127.0.0.1:3001'}/api/v1/admin/editors`,
+    {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ email, isAdmin: true }),
+    },
+  );
+  expect(granted.status).toBe(200);
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Check the books our rules let in',
+  );
+  await expect(page.getByRole('link', { name: /^To check/ })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const first = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('button', { name: 'Hide' }) })
+    .first();
+  await expect(first).toBeVisible();
+
+  // Hiding needs a reason; cancel so the local catalogue is left as it was.
+  await first.getByRole('button', { name: 'Hide' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: 'Hide this book' })).toBeDisabled();
+  await dialog.getByLabel(/Why is it not right/).fill('Testing only');
+  await expect(dialog.getByRole('button', { name: 'Hide this book' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Keep it' }).click();
+  await expect(dialog).toBeHidden();
+
+  const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(scan.violations.map((v) => v.id)).toEqual([]);
 });

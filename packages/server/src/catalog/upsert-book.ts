@@ -129,7 +129,9 @@ async function upsertWork(tx: Tx, book: NormalizedBook, now: Date) {
 function keepEditorAge() {
   // Column names are fixed literals below, never input, so building raw SQL here is safe.
   const keep = (column: 'age_from' | 'age_to' | 'age_source') =>
-    sql.raw(`CASE WHEN works.age_source = 'editor' THEN works.${column} ELSE excluded.${column} END`);
+    sql.raw(
+      `CASE WHEN works.age_source = 'editor' THEN works.${column} ELSE excluded.${column} END`,
+    );
   return {
     ageFrom: keep('age_from'),
     ageTo: keep('age_to'),

@@ -83,7 +83,8 @@ const likeEscape = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 export async function listForReview(db: Db, query: ReviewListQuery): Promise<ReviewListResponse> {
   const filters: SQL[] = [];
   if (query.view === 'queue') filters.push(sql`w.reviewed_at is null and w.hidden_at is null`);
-  if (query.view === 'reviewed') filters.push(sql`w.reviewed_at is not null and w.hidden_at is null`);
+  if (query.view === 'reviewed')
+    filters.push(sql`w.reviewed_at is not null and w.hidden_at is null`);
   if (query.view === 'hidden') filters.push(sql`w.hidden_at is not null`);
   if (query.q) {
     const text = likeEscape(query.q.toLowerCase());

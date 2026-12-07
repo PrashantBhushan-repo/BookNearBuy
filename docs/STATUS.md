@@ -1,8 +1,9 @@
 # BookNearBuy: status
 
 ## Current stage
-**R2 (cold start and popularity): built 2026-12-07** on `feature/r2-cold-start-popularity`.
-F1 to F5 and R1 are done. Next: R3 (content-based recommendations with embeddings).
+**Feature A (book review tool): built 2026-12-07** on `feature/admin-book-review`.
+F1 to F5, R1 and R2 are done (R2 merged into `main`). Next: R3 (content-based recommendations
+with embeddings).
 
 Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
 CI is green.
@@ -12,15 +13,15 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 ## What exists
 | Part | What it does now |
 |---|---|
-| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week" and "Families who opened this also opened". Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
-| `apps/api` | NestJS + Fastify. Recommendations from Redis: `GET /recommendations/popular?age=`, `GET /recommendations/children/:id` (own child only, shelves from the declared profile). Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
+| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. **Book review** at `/admin/review` for editors: a queue of books to check (teen-only and rule-guessed ages first), approve, change the reading age, hide with a reason, show again, find by title. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week" and "Families who opened this also opened". Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
+| `apps/api` | NestJS + Fastify. Recommendations from Redis: `GET /recommendations/popular?age=`, `GET /recommendations/children/:id` (own child only, shelves from the declared profile). Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Book review (an editor's session or the admin token): `GET /admin/review/books?view=queue|reviewed|hidden&q=`, `GET/POST /admin/review/books/:id` (approve, set-age, hide, unhide; audit trail; queues one recommendation rebuild). Admin (bearer `ADMIN_API_TOKEN`): `PUT /admin/editors` (make an account an editor or take it back), start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
 | `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Queue `recommendations`: asks the ML service to rebuild the lists at start-up and every hour. Heartbeat on `system` |
 | `services/ml` | FastAPI: `GET /health`, `POST /feeds/rebuild` (recomputes every recommendation list into Redis, about 2 s; called by the worker). Offline work: `pnpm ml:data` builds the R1 dataset (our catalogue + goodbooks-10k), `pnpm ml:eval` scores recommenders and writes `services/ml/reports/r1-baselines.md`; `uv run python -m app.eval.tune_r2` tunes R2 and writes `services/ml/models/r2-params.json` and `reports/r2-popularity.md` |
 | `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
 | `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, search, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
 | `services/mock-partners` | Placeholder (N4, N5) |
-| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `book_daily_stats`, `book_pairs`, `app_meta`. The database refuses reading ages outside 6 to 14. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
+| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `book_daily_stats`, `book_pairs`, `book_reviews` (audit trail), `app_meta`. The database refuses reading ages outside 6 to 14. Hidden books (`works.hidden_at`) stay in the table but leave every public read; an editor's age (`age_source = 'editor'`) survives every import. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
 | Catalogue (local, 2026-12-02) | 6,558 children's books: 5,652 from Open Library, 906 NCERT textbooks (classes 1 to 9, 23 languages); 6,607 editions, 3,912 authors. Covers were still downloading at the time of writing |
 | `seed/catalog/` | `ncert-textbooks.csv`, built by `scripts/build-ncert-csv.mjs` |
 | CI | `.github/workflows/ci.yml`: format, lint, type-check, tests, build, then Playwright + axe |
@@ -78,6 +79,21 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm db:studio` | Browse the database |
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-07 (feature A: book review)
+- Server 66 tests (2 new: flags; reprocessing never deletes a reviewed book), API 75 (10 new for
+  review: who may enter, cross-site refusal, hide everywhere and through imports, editor ages kept,
+  age checks, one rebuild for several reviews, unhide), worker 33. Lint and type-check clean.
+- Playwright 77 checks pass, including an editor journey (a parent is refused, then made an
+  editor with the admin token; the hide dialog needs a reason; axe finds nothing).
+- Live: the queue lists all 6,546 books, teen-only rule-guessed ones first (Shatter Me, The
+  Lightning Thief, Twilight...).
+
+## Making someone an editor
+```
+curl -X PUT http://127.0.0.1:3001/api/v1/admin/editors   -H "Authorization: Bearer $ADMIN_API_TOKEN" -H "content-type: application/json"   -d '{"email":"you@example.com","isAdmin":true}'
+```
+Then sign in and open http://localhost:3000/admin/review (also linked from the account page).
 
 ## Verified on 2026-12-07 (R2)
 - Python 12 tests (blend fairness, profile recommender, list building), server 62 (22 for age and
@@ -154,8 +170,12 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
-- Ages are still rule-based: City of Glass (a teen novel) shows for age 8, The Return of the King
-  too. An admin tool to hide or re-age a book is needed; the editorial adult list is a stopgap.
+- Ages are still rule-based until an editor checks them: City of Glass (a teen novel) shows for
+  age 8. The review tool now exists, but the 6,546 books have not been reviewed yet; the queue
+  puts the riskiest first. The editorial adult list stays as a safety net.
+- Review tool: editors are granted only by the admin token (no invite flow); changing an age
+  reaches the recommendation lists after the next rebuild (about 30 s), while hiding is
+  immediate; the queue cannot yet be sorted by mature tags in SQL (they are flags on each card).
 - Offline evaluation favours famous books (goodbooks-10k readers), so it cannot show the gain for
   Hindi and NCERT books from the fairness fix.
 - R1: only 1,160 of 6,558 books have reading data (goodbooks-10k is popular books); no time order in
