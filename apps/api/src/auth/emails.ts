@@ -54,3 +54,14 @@ export function passwordChanged(to: string, name: string | null): SendEmailJob {
       sign,
   };
 }
+
+export function accountDeleted(to: string, name: string | null): SendEmailJob {
+  return {
+    to,
+    subject: 'Your BookNearBuy account is deleted',
+    text:
+      `${greeting(name)}\n\nYour account has been deleted, together with your children's profiles and ` +
+      `everything else we kept. This is the last email we will send you.` +
+      sign,
+  };
+}

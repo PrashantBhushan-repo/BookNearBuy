@@ -276,3 +276,62 @@ export const emailTokens = pgTable(
     check('email_tokens_purpose_ck', sql`${t.purpose} IN ('verify-email', 'reset-password')`),
   ],
 );
+
+/**
+ * A child, under a parent's account. Kept to what choosing books needs: no surname, no school
+ * name, no photo, no exact birthday. Year of birth or school class gives the reading age.
+ */
+export const childProfiles = pgTable(
+  'child_profiles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    /** What the family calls them; shown only to the parent. */
+    nickname: text('nickname').notNull(),
+    birthYear: smallint('birth_year'),
+    schoolClass: smallint('school_class'),
+    schoolBoard: text('school_board'),
+    readingLevel: text('reading_level'),
+    languages: text('languages')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    interests: text('interests')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('child_profiles_account_idx').on(t.accountId),
+    check('child_profiles_age_ck', sql`${t.birthYear} IS NOT NULL OR ${t.schoolClass} IS NOT NULL`),
+    check('child_profiles_class_ck', sql`${t.schoolClass} BETWEEN 1 AND 9`),
+  ],
+);
+
+/**
+ * Every consent a parent gives, kept as a record: what for, which wording version, when given,
+ * when withdrawn. DPDP Act section 9(1): no child data before the parent's consent; section 6:
+ * consent can be withdrawn as easily as it was given.
+ */
+export const consents = pgTable(
+  'consents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    childId: uuid('child_id').references(() => childProfiles.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull(),
+    version: text('version').notNull(),
+    givenAt: timestamp('given_at', { withTimezone: true }).notNull().defaultNow(),
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('consents_account_idx').on(t.accountId),
+    check('consents_purpose_ck', sql`${t.purpose} IN ('child-profile')`),
+  ],
+);
