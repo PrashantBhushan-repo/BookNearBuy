@@ -212,3 +212,8 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
 - 2026-12-02: F3 CI green after fixing a test-image race. F4 built: PostgreSQL full-text plus
   trigram search (typos, accents, Hindi), Redis cache, `GET /api/v1/search`, OpenAPI at
   `/api/v1/openapi.json`, search page with filters. Book language and clipped ages fixed.
+- 2026-12-07: Owner: work feature by feature from now on (branch from main, merge when done).
+  F5 split into parent accounts, child profiles, activity events. Owner chose email + password
+  for parents. DPDP rule 10 and section 9 read: adults only, verifiable parental consent, and no
+  tracking or behavioural monitoring of children even with consent (affects F5 feature 3 and R).
+

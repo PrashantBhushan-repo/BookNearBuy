@@ -78,7 +78,7 @@ Rules:
 | `ProviderCard` | One offer: provider, type, price, distance or delivery, freshness, action |
 | `Badge` | Offer type (Borrow, New, Used, Rent) or Stale, always icon plus word |
 | `PriceTag`, `DistanceTag`, `FreshnessTag` | Formatted ₹, km and minutes, and how old the data is |
-| `Tabs`, `Select`, `Menu`, `Dialog`, `Toast`, `TextField` | Radix-based controls, keyboard and screen-reader ready |
+| `Tabs`, `Select`, `Menu`, `Dialog`, `Toast`, `TextField`, `CheckboxField` | Radix-based controls, keyboard and screen-reader ready |
 | `EmptyState`, `ErrorState`, `Skeleton` | Loading, nothing found, and failure |
 
 Reuse these. If a screen needs something new, add it to `packages/ui` with a test and a
