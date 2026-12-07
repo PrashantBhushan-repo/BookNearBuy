@@ -2,6 +2,7 @@ import { DEFAULT_JOB_OPTIONS, type WorkerEnv } from '@booknearbuy/server';
 import { SYSTEM_QUEUE } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
+import { ActivityModule } from './activity/activity.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { NotifyModule } from './notify/notify.module.js';
 import { HeartbeatScheduler } from './system/heartbeat.scheduler.js';
@@ -21,6 +22,7 @@ export class WorkerModule {
         BullModule.registerQueue({ name: SYSTEM_QUEUE }),
         CatalogModule.forRoot(env),
         NotifyModule.forRoot(env),
+        ActivityModule.forRoot(env),
       ],
       providers: [{ provide: WORKER_ENV, useValue: env }, HeartbeatScheduler, SystemProcessor],
     };
