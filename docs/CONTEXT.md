@@ -86,7 +86,7 @@ PostgreSQL for nearly all data.
 - [x] F4 Search (done 2026-12-02, CI green)
 - [x] F5 Users, onboarding, activity events (done 2026-12-07)
 - [x] R1 Training data and eval harness (built 2026-12-07)
-- [ ] R2 Cold start and popularity
+- [x] R2 Cold start and popularity (built 2026-12-07)
 - [ ] R3 Content-based (embeddings)
 - [ ] R4 Collaborative filtering
 - [ ] R5 Hybrid ranking and diversity
@@ -226,4 +226,8 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   1,160 of our children's books; evaluation of a home page from a declared profile and of "also
   opened" from one book. The pipeline in "Key design targets" changes accordingly: no per-user
   events table; candidates come from content, anonymous co-occurrence and popularity.
+- 2026-12-07: R1 merged. R2 built: popularity blend and cold-start profile recommender, lists
+  precomputed into Redis by the ML service (worker triggers hourly), served by the API. A second
+  Claude session had worked in the same folder; its work is saved on `wip/other-session-r2`.
+  Child-safety fix: adult-audience tags and an editorial adult list exclude books.
 
