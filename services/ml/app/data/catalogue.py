@@ -9,7 +9,7 @@ import psycopg
 from app.data.paths import REPO_ROOT
 
 CATALOGUE_SQL = """
-select w.id::text as work_id, w.title, w.author_names, w.subjects, w.kind,
+select w.id::text as work_id, w.title, w.subtitle, w.author_names, w.subjects, w.kind,
        w.age_from, w.age_to, w.language, w.school_class, w.source_popularity,
        coalesce(array_remove(array_agg(e.isbn13), null), '{}') as isbns,
        coalesce(array_remove(array_agg(distinct e.language), null), '{}') as edition_languages

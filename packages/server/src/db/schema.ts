@@ -9,11 +9,13 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   smallint,
   text,
   timestamp,
   uniqueIndex,
   uuid,
+  vector,
 } from 'drizzle-orm/pg-core';
 
 /** PostgreSQL's text-search document type; Drizzle has no built-in for it. */
@@ -406,5 +408,42 @@ export const bookReviews = pgTable(
   (t) => [
     index('book_reviews_work_idx').on(t.workId, t.createdAt),
     check('book_reviews_action_ck', sql`${t.action} IN ('approve', 'set-age', 'hide', 'unhide')`),
+  ],
+);
+
+/**
+ * One embedding per book (R3): its text as 384 numbers from a multilingual model, so books about
+ * the same things are close. Written only by the ML service's background job. `text_hash`
+ * covers the text and the model, so a book is embedded again only when either changes.
+ */
+export const workEmbeddings = pgTable('work_embeddings', {
+  workId: uuid('work_id')
+    .primaryKey()
+    .references(() => works.id, { onDelete: 'cascade' }),
+  model: text('model').notNull(),
+  textHash: text('text_hash').notNull(),
+  embedding: vector('embedding', { dimensions: 384 }).notNull(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * "More like this", precomputed by the ML service from the embeddings: for each book, the
+ * closest books whose reading ages overlap, best first. Replaced in full by each refresh.
+ */
+export const workSimilar = pgTable(
+  'work_similar',
+  {
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    similarId: uuid('similar_id')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    rank: smallint('rank').notNull(),
+    score: real('score').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workId, t.similarId] }),
+    index('work_similar_rank_idx').on(t.workId, t.rank),
   ],
 );

@@ -37,8 +37,17 @@ class Params:
 class ProfileRecommender:
     name = "profile-blend"
 
-    def __init__(self, catalogue: pd.DataFrame, popularity: pd.Series, params: Params) -> None:
-        """catalogue indexed by work_id; popularity indexed by work_id."""
+    def __init__(
+        self,
+        catalogue: pd.DataFrame,
+        popularity: pd.Series,
+        params: Params,
+        extra_matches: npt.NDArray[np.bool_] | None = None,
+    ) -> None:
+        """
+        catalogue indexed by work_id; popularity indexed by work_id. extra_matches (R3): more
+        book-interest matches, same shape as self.matches, added to the keyword ones.
+        """
         self.params = params
         self.ids: list[str] = [str(w) for w in catalogue.index]
         self.popularity: npt.NDArray[np.float64] = (
@@ -56,6 +65,8 @@ class ProfileRecommender:
             found = interests_of(str(title), [str(s) for s in subjects], str(kind))
             for column, key in enumerate(INTEREST_KEYS):
                 self.matches[row, column] = key in found
+        if extra_matches is not None:
+            self.matches |= extra_matches
         self._ranked = lru_cache(maxsize=4096)(self._ranked_uncached)
 
     def scores(

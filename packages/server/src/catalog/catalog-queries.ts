@@ -398,6 +398,26 @@ export async function relatedBooks(db: Db, workId: string, limit = 12): Promise<
   return result.rows.map(toSummary);
 }
 
+/**
+ * "More like this" (R3): books whose text is closest to this one's, precomputed by the ML
+ * service into work_similar. Ages are checked again here, because an editor may have changed
+ * one since the lists were built; hidden books are left out by summarySelect.
+ */
+export async function similarBooks(db: Db, workId: string, limit = 12): Promise<BookSummary[]> {
+  const result = await db.execute<SummaryRow>(sql`
+    with source as (select id, age_from, age_to from works where id = ${workId}),
+    closest as (
+      select s.similar_id as id, s.rank from work_similar s, source
+      where s.work_id = source.id
+    )
+    ${summarySelect(sql`, sm.rank`)}
+    join closest sm on sm.id = w.id
+    join source s on w.age_from <= s.age_to and w.age_to >= s.age_from
+    order by sm.rank
+    limit ${limit}`);
+  return result.rows.map(toSummary);
+}
+
 /** Most opened in the last few days, optionally only books that suit a given age. */
 export async function trendingBooks(
   db: Db,

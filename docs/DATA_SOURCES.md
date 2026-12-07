@@ -34,6 +34,15 @@ credit it. Update this file before adding a source.
 | Use | Offline training and evaluation of recommenders only (R stages). Only books matched to our 6-to-14 catalogue are used. Readers are adults on a public site, not BookNearBuy users |
 | First used | 2026-12-07 (stage R1) |
 
+## multilingual-e5-small (embedding model)
+| | |
+|---|---|
+| What we take | The pretrained model `intfloat/multilingual-e5-small` (about 470 MB), not data |
+| How | Downloaded once by `sentence-transformers` from Hugging Face into the local model cache, the first time the ML service embeds books (`uv sync --group embed`). Never called at view time; CI never downloads it |
+| Permission | MIT licence (model card). Credit: Wang et al., "Multilingual E5 Text Embeddings" (2024) |
+| Use | Turns each book's own text (title, subtitle, authors, kind, subjects) into a vector for "more like this" (stage R3). No user or child data is ever embedded |
+| First used | 2026-12-07 (stage R3) |
+
 ## Not used (yet)
 | Source | Why not |
 |---|---|
