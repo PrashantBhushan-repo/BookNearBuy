@@ -73,6 +73,14 @@ export default function AdminPage() {
     <div className={cn(CONTAINER, 'py-10')}>
       <p className="label-caps text-ink-soft">Admin · preview</p>
       <h1 className="mt-1 font-display text-xl tracking-tight">Today at a glance</h1>
+      <p className="mt-3 text-sm">
+        <a href="/admin/review" className="text-accent-ink underline underline-offset-4">
+          Book review
+        </a>{' '}
+        <span className="text-ink-soft">
+          is live: check reading ages and hide books that are not right for children.
+        </span>
+      </p>
       <SampleNote className="mt-3">Every row below is invented.</SampleNote>
 
       <section aria-labelledby="waiting" className="mt-10">

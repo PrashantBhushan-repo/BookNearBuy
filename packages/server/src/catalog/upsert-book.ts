@@ -112,12 +112,31 @@ async function upsertWork(tx: Tx, book: NormalizedBook, now: Date) {
     })
     .onConflictDoUpdate({
       target: [schema.works.source, schema.works.sourceRef],
-      set: { ...values, updatedAt: now },
+      // An age an editor set in the review tool wins over any later import. Hidden books stay
+      // hidden too: the hidden columns are simply never written here.
+      set: { ...values, ...keepEditorAge(), updatedAt: now },
     })
     // In Postgres, xmax is 0 on a row this statement inserted, and set when it updated one.
     .returning({ id: schema.works.id, slug: schema.works.slug, added: sql<boolean>`(xmax = 0)` });
   if (!row) throw new Error(`Could not save work ${book.source}:${book.sourceRef}`);
   return { workId: row.id, slug: row.slug, added: row.added };
+}
+
+/**
+ * In ON CONFLICT DO UPDATE, a plain column name means the row already stored and `excluded`
+ * means the row we tried to insert. So: keep the stored age if an editor set it.
+ */
+function keepEditorAge() {
+  // Column names are fixed literals below, never input, so building raw SQL here is safe.
+  const keep = (column: 'age_from' | 'age_to' | 'age_source') =>
+    sql.raw(
+      `CASE WHEN works.age_source = 'editor' THEN works.${column} ELSE excluded.${column} END`,
+    );
+  return {
+    ageFrom: keep('age_from'),
+    ageTo: keep('age_to'),
+    ageSource: keep('age_source'),
+  };
 }
 
 /** Author names keyed by authorKey, first spelling wins, in the order given. */

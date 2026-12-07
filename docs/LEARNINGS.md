@@ -577,3 +577,48 @@ mixed state went to a branch first, so nothing could be lost.
    and what it would have been before the fairness fix.
 3. The ML service is down when the worker starts. What happens to the rebuild job, what does a
    parent see on "Books for Asha" meanwhile, and how do the lists come back?
+
+## Feature A: book review tool (2026-12-07)
+
+**What it is.** Editors check the books our rules let in. They can approve a book, set its
+reading age by hand or hide it with a reason. Every decision goes into an audit table, `book_reviews`.
+
+**Concepts and decisions**
+- **Soft delete (hide) instead of delete.** A hidden book stays in `works` with `hidden_at` set.
+  If we deleted it, the next Open Library import would add it again as if it were new. Keeping
+  the row is how we "remember" the decision. The reprocess job also skips deleting any reviewed
+  book, for the same reason.
+- **One choke point for visibility.** Every public read builds on `summarySelect`, so it reads
+  from `(select * from works where hidden_at is null)`. Changing that one place hides a book from
+  search, lists, the book page, ISBN lookup, related, trending and recommendations together.
+  PostgreSQL inlines the subquery, so the indexes still work. Only the review tool passes `ALL_WORKS`.
+  The ML catalogue query has the same filter, so rebuilt lists never contain hidden books.
+- **Editor wins on conflict.** `upsertBook` uses `INSERT ... ON CONFLICT DO UPDATE`. Inside
+  the update, `works.age_from` means the stored row and `excluded.age_from` means the incoming
+  row. A `CASE WHEN works.age_source = 'editor'` keeps the editor's age. The hidden columns are
+  simply never in the update, so imports cannot unhide.
+- **Audit trail in the same transaction.** The book update and the `book_reviews` insert run in
+  one transaction: there is never a change without a record, or a record without a change. The
+  trail stores the account id but shows only "editor" or "admin token", so it can be shown
+  without revealing emails.
+- **Two ways in, one guard.** `EditorGuard` accepts the bearer token (scripts) or a session
+  cookie of an account with `is_admin`. It records which one it was for the audit trail.
+  Because a browser is involved, `SameSiteGuard` runs first (CSRF protection). Only the token can
+  make someone an editor, so an editor cannot promote others.
+- **Debounced rebuild.** Each review adds a delayed BullMQ job with `deduplication: { id, ttl }`.
+  Ten reviews in 30 s produce one rebuild of the recommendation lists, not ten. Hiding needs no
+  rebuild to be safe: `summariesByIds` already drops hidden ids when serving the lists.
+- **Queue order = risk × reach.** Teen-only ages and rule-guessed ages first, then the books
+  families open most. A wrong age on a popular book reaches the most children.
+
+**Trade-offs**
+- Editors are made with a token call, not an invite flow: simpler, but there is no UI for it.
+- The mature-tag flag is computed in TypeScript (it reuses `hasMatureTopic`), so it is shown
+  on each book but cannot be used to sort the queue in SQL.
+- An age change reaches the precomputed lists about 30 s later. Hiding takes effect at once.
+
+**Questions you should be able to answer**
+1. Why does hiding a book keep its row instead of deleting it, and what would go wrong with a delete?
+2. In `ON CONFLICT DO UPDATE`, what is the difference between `works.age_from` and `excluded.age_from`?
+3. Why must the book update and the audit insert be in one transaction, and why does the
+   review route need `SameSiteGuard` while the token-only routes do not?

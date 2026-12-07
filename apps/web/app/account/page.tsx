@@ -116,6 +116,23 @@ export default async function AccountHomePage({ searchParams }: PageProps<'/acco
         </div>
       </section>
 
+      {account.isAdmin && (
+        <section aria-labelledby="editing" className="mt-10">
+          <h2 id="editing" className="font-display text-lg">
+            Editing
+          </h2>
+          <p className="mt-2 text-sm text-ink-soft">
+            You are an editor. Check reading ages and hide books that are not right for children.
+          </p>
+          <Link
+            href="/admin/review"
+            className="mt-3 inline-block text-sm text-accent-ink underline underline-offset-4"
+          >
+            Open book review
+          </Link>
+        </section>
+      )}
+
       <div className="mt-10">
         <SignOutButton />
       </div>

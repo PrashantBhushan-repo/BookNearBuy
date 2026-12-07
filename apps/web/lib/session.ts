@@ -4,10 +4,13 @@ import {
   childShelvesResponseSchema,
   childSchema,
   meResponseSchema,
+  reviewListResponseSchema,
   SESSION_COOKIE,
   type Account,
   type Child,
   type ChildShelvesResponse,
+  type ReviewListResponse,
+  type ReviewView,
 } from '@booknearbuy/shared';
 import { cookies } from 'next/headers';
 
@@ -67,5 +70,18 @@ export function getChildShelves(id: string): Promise<ChildShelvesResponse | null
   if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.resolve(null);
   return getWithSession(`recommendations/children/${id}`, (data) =>
     childShelvesResponseSchema.parse(data),
+  );
+}
+
+/** A page of the book review tool, for a signed-in editor; null otherwise. */
+export function getReviewList(query: {
+  view: ReviewView;
+  q?: string;
+  page: number;
+}): Promise<ReviewListResponse | null> {
+  const params = new URLSearchParams({ view: query.view, page: String(query.page) });
+  if (query.q) params.set('q', query.q);
+  return getWithSession(`admin/review/books?${params}`, (data) =>
+    reviewListResponseSchema.parse(data),
   );
 }

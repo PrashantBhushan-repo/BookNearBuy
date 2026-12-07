@@ -11,6 +11,9 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { AdminTokenGuard } from './admin-token.guard.js';
 import { AdminController } from './admin.controller.js';
+import { EditorGuard } from './editor.guard.js';
+import { EditorsController, ReviewController } from './review.controller.js';
+import { SameSiteGuard } from '../auth/guards.js';
 
 @Module({
   imports: [
@@ -24,7 +27,7 @@ import { AdminController } from './admin.controller.js';
       { name: RECOMMENDATIONS_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
     ),
   ],
-  controllers: [AdminController],
-  providers: [AdminTokenGuard],
+  controllers: [AdminController, ReviewController, EditorsController],
+  providers: [AdminTokenGuard, EditorGuard, SameSiteGuard],
 })
 export class AdminModule {}

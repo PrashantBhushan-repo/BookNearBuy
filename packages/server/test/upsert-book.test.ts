@@ -1,6 +1,8 @@
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { applyReview, reviewFlags } from '../src/catalog/book-review.js';
+import { deleteWorkBySource } from '../src/catalog/catalog-records.js';
 import { addToImportRun, upsertBook, type NormalizedBook } from '../src/catalog/upsert-book.js';
 import { createDatabase, type Database } from '../src/db/client.js';
 import { runMigrations } from '../src/db/migrate.js';
@@ -126,5 +128,32 @@ describe('upsertBook', () => {
     [row] = await database.db.select().from(importRuns).where(eq(importRuns.id, run.id));
     expect(row).toMatchObject({ seen: 150, added: 110, status: 'done' });
     expect(row?.finishedAt).not.toBeNull();
+  });
+
+  it('never lets the rules remove a book an editor has reviewed', async () => {
+    const book = { ...matilda, sourceRef: '/works/OL-reviewed', editions: [] };
+    const { workId } = await upsertBook(database.db, book);
+    await applyReview(database.db, workId, { action: 'approve' }, { kind: 'token' });
+    expect(await deleteWorkBySource(database.db, book.source, book.sourceRef)).toBe(false);
+
+    const unreviewed = { ...matilda, sourceRef: '/works/OL-unreviewed', editions: [] };
+    await upsertBook(database.db, unreviewed);
+    expect(await deleteWorkBySource(database.db, unreviewed.source, unreviewed.sourceRef)).toBe(
+      true,
+    );
+  });
+});
+
+describe('reviewFlags', () => {
+  it('flags the books most likely to be wrong', () => {
+    expect(
+      reviewFlags({ subjects: ['Romance', 'Adult'], ageSource: 'rule', ageFrom: 12, ageTo: 14 }),
+    ).toEqual(['mature-tag', 'age-by-rule', 'teen-only']);
+    expect(
+      reviewFlags({ subjects: ['Juvenile fiction'], ageSource: 'source', ageFrom: 6, ageTo: 12 }),
+    ).toEqual(['wide-age-range']);
+    expect(
+      reviewFlags({ subjects: ['Picture books'], ageSource: 'editor', ageFrom: 6, ageTo: 7 }),
+    ).toEqual([]);
   });
 });

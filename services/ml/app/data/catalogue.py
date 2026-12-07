@@ -14,6 +14,7 @@ select w.id::text as work_id, w.title, w.author_names, w.subjects, w.kind,
        coalesce(array_remove(array_agg(e.isbn13), null), '{}') as isbns,
        coalesce(array_remove(array_agg(distinct e.language), null), '{}') as edition_languages
 from works w left join editions e on e.work_id = w.id
+where w.hidden_at is null
 group by w.id
 """
 

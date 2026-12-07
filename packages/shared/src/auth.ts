@@ -49,6 +49,8 @@ export const accountSchema = z.object({
   displayName: z.string().nullable(),
   emailVerified: z.boolean(),
   adultCheck: z.enum(['self-declared', 'digilocker']),
+  /** May use the book review tool. */
+  isAdmin: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type Account = z.infer<typeof accountSchema>;

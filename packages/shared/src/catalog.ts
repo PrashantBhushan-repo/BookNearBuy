@@ -16,7 +16,7 @@ export const bookKindSchema = z.enum(BOOK_KINDS);
 export type BookKind = z.infer<typeof bookKindSchema>;
 
 /** Where a reading age came from: the source said so, a rule guessed it, or the school class. */
-export const AGE_SOURCES = ['source', 'rule', 'class'] as const;
+export const AGE_SOURCES = ['source', 'rule', 'class', 'editor'] as const;
 export const ageSourceSchema = z.enum(AGE_SOURCES);
 export type AgeSource = z.infer<typeof ageSourceSchema>;
 
