@@ -147,7 +147,7 @@ export function languageName(tag: string): string {
 
 export const CATALOG_QUEUE = 'catalog';
 export const COVERS_QUEUE = 'catalog-covers';
-export const ALL_QUEUES = ['system', CATALOG_QUEUE, COVERS_QUEUE] as const;
+export const ALL_QUEUES = ['system', CATALOG_QUEUE, COVERS_QUEUE, 'notify'] as const;
 
 export const SEED_PAGE_JOB = 'seed-page';
 export const IMPORT_CSV_JOB = 'import-csv';

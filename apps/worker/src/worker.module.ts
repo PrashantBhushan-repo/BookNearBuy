@@ -3,6 +3,7 @@ import { SYSTEM_QUEUE } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { CatalogModule } from './catalog/catalog.module.js';
+import { NotifyModule } from './notify/notify.module.js';
 import { HeartbeatScheduler } from './system/heartbeat.scheduler.js';
 import { SystemProcessor } from './system/system.processor.js';
 import { WORKER_ENV } from './worker-env.js';
@@ -19,6 +20,7 @@ export class WorkerModule {
         }),
         BullModule.registerQueue({ name: SYSTEM_QUEUE }),
         CatalogModule.forRoot(env),
+        NotifyModule.forRoot(env),
       ],
       providers: [{ provide: WORKER_ENV, useValue: env }, HeartbeatScheduler, SystemProcessor],
     };

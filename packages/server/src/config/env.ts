@@ -27,6 +27,25 @@ export const apiEnvSchema = baseEnvSchema.extend({
   API_PORT: port,
   /** Bearer token for /admin routes until real login arrives (F5). Long and random. */
   ADMIN_API_TOKEN: z.string().min(24, 'must be at least 24 characters'),
+  /**
+   * The website's address. Used in links inside emails, and to refuse sign-in requests sent from
+   * other sites (requests carry an Origin header that must match).
+   */
+  APP_URL: z.url().default('http://localhost:3000'),
+  /**
+   * Other addresses the website may be opened at, comma-separated: locally 127.0.0.1 as well as
+   * localhost, and the port the browser tests use. Leave empty in production.
+   */
+  TRUSTED_ORIGINS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.url())),
 });
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
@@ -39,6 +58,12 @@ export const workerEnvSchema = baseEnvSchema.extend({
   OPEN_LIBRARY_COVERS_URL: z.url().default('https://covers.openlibrary.org'),
   /** Minimum gap between requests to Open Library, per worker process. */
   OPEN_LIBRARY_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(1_000),
+  /** Outgoing mail. Locally this is Mailpit, which catches everything. */
+  SMTP_HOST: z.string().min(1).default('127.0.0.1'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(1025),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().min(3).default('BookNearBuy <hello@booknearbuy.local>'),
 });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 

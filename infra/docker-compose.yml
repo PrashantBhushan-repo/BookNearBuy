@@ -58,6 +58,19 @@ services:
       timeout: 3s
       retries: 20
 
+  # A pretend mail server: catches every email the app sends and shows it at :8025.
+  # Nothing ever leaves this machine.
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - '127.0.0.1:${SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   adminer:
     image: adminer:6.3.1
     environment:

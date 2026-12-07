@@ -1,4 +1,5 @@
 import type { ApiEnv, ObjectStorage } from '@booknearbuy/server';
+import fastifyCookie from '@fastify/cookie';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
@@ -19,6 +20,8 @@ export async function createApp(
     },
   );
   app.setGlobalPrefix('api/v1');
+  // Reads the session cookie on requests and sets it on sign-in.
+  await app.register(fastifyCookie);
   // Catalogue CSV uploads arrive as plain text (up to 10 MB); other bodies stay JSON.
   app
     .getHttpAdapter()

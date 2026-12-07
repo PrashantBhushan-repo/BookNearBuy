@@ -15,6 +15,7 @@ import {
   ENRICH_ISBN_JOB,
   enrichIsbnsRequestSchema,
   IMPORT_CSV_JOB,
+  NOTIFY_QUEUE,
   REPROCESS_RAW_JOB,
   SEED_PAGE_JOB,
   startSeedRequestSchema,
@@ -62,11 +63,13 @@ export class AdminController {
     @InjectQueue(CATALOG_QUEUE) private readonly catalogQueue: Queue,
     @InjectQueue(COVERS_QUEUE) coversQueue: Queue,
     @InjectQueue(SYSTEM_QUEUE) systemQueue: Queue,
+    @InjectQueue(NOTIFY_QUEUE) notifyQueue: Queue,
   ) {
     this.queues = {
       [CATALOG_QUEUE]: catalogQueue,
       [COVERS_QUEUE]: coversQueue,
       [SYSTEM_QUEUE]: systemQueue,
+      [NOTIFY_QUEUE]: notifyQueue,
     };
   }
 

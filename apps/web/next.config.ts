@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     const api = process.env.API_URL ?? 'http://127.0.0.1:3001';
     return [
       { source: '/covers/:editionId/:file', destination: `${api}/api/v1/covers/:editionId/:file` },
+      // Account routes are called from the browser, so they go through this site's own address:
+      // the session cookie then belongs to this site, never to the API's.
+      { source: '/api/v1/auth/:path*', destination: `${api}/api/v1/auth/:path*` },
     ];
   },
 };

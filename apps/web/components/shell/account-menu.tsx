@@ -1,5 +1,6 @@
 'use client';
 
+import type { Account } from '@booknearbuy/shared';
 import {
   Button,
   Menu,
@@ -8,40 +9,59 @@ import {
   MenuLabel,
   MenuSeparator,
   MenuTrigger,
-  useToast,
 } from '@booknearbuy/ui';
-import { Bookmark, LogIn, SlidersHorizontal, UserRound } from 'lucide-react';
+import { LogIn, LogOut, UserPlus, UserRound } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { postAuth } from '../../lib/auth-client';
 
-export function AccountMenu() {
-  const toast = useToast();
-  const notYet = () =>
-    toast({
-      title: 'Accounts open soon',
-      description: 'Until then, everything on BookNearBuy works without signing in.',
-    });
+/** Signed in: the parent's name, account page and sign out. Signed out: sign in or create. */
+export function AccountMenu({ account }: { account: Account | null }) {
+  const router = useRouter();
 
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button variant="quiet" size="icon" aria-label="Account">
-          <UserRound aria-hidden className="text-ink" />
+        <Button
+          variant="quiet"
+          size="icon"
+          aria-label={account ? `Account: ${account.email}` : 'Account'}
+        >
+          <UserRound aria-hidden className={account ? 'text-accent-ink' : 'text-ink'} />
         </Button>
       </MenuTrigger>
       <MenuContent>
-        <MenuLabel>Account</MenuLabel>
-        <MenuItem onSelect={notYet}>
-          <LogIn aria-hidden />
-          Sign in or create an account
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem disabled>
-          <Bookmark aria-hidden />
-          Saved books
-        </MenuItem>
-        <MenuItem disabled>
-          <SlidersHorizontal aria-hidden />
-          Reading interests
-        </MenuItem>
+        {account ? (
+          <>
+            <MenuLabel>{account.displayName ?? account.email}</MenuLabel>
+            <MenuItem onSelect={() => router.push('/account')}>
+              <UserRound aria-hidden />
+              Your account
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              onSelect={async () => {
+                await postAuth('logout');
+                router.replace('/');
+                router.refresh();
+              }}
+            >
+              <LogOut aria-hidden />
+              Sign out
+            </MenuItem>
+          </>
+        ) : (
+          <>
+            <MenuLabel>Parents and guardians</MenuLabel>
+            <MenuItem onSelect={() => router.push('/login')}>
+              <LogIn aria-hidden />
+              Sign in
+            </MenuItem>
+            <MenuItem onSelect={() => router.push('/signup')}>
+              <UserPlus aria-hidden />
+              Create a parent account
+            </MenuItem>
+          </>
+        )}
       </MenuContent>
     </Menu>
   );

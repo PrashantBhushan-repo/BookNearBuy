@@ -3,6 +3,7 @@ import { DEFAULT_JOB_OPTIONS } from '@booknearbuy/server';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { AdminModule } from './admin/admin.module.js';
+import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { DocsModule } from './docs/docs.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -25,6 +26,7 @@ export class AppModule {
         SearchModule,
         DocsModule,
         AdminModule,
+        AuthModule,
       ],
     };
   }

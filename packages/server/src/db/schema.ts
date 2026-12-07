@@ -203,3 +203,76 @@ export const importRuns = pgTable(
     check('import_runs_status_ck', sql`${t.status} IN ('running', 'done', 'failed')`),
   ],
 );
+
+/**
+ * A parent or guardian. Only adults have accounts; children get profiles under them (F5, next
+ * feature). We keep the minimum: no phone, no address, no IP addresses.
+ */
+export const accounts = pgTable(
+  'accounts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** As typed, for emails we send. */
+    email: text('email').notNull(),
+    /** Lower-case, trimmed: one account per address however it is capitalised. */
+    emailKey: text('email_key').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    /** What we call them in emails and on the page; optional. */
+    displayName: text('display_name'),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    /**
+     * DPDP Rules 2025, rule 10: the person consenting for a child must be an identifiable adult.
+     * Recorded as a dated declaration for now; `adultCheck` says how it was checked, so a
+     * stronger check (a DigiLocker age token) can be added before a public launch.
+     */
+    adultDeclaredAt: timestamp('adult_declared_at', { withTimezone: true }).notNull(),
+    adultCheck: text('adult_check').notNull().default('self-declared'),
+    /** Which version of the terms and privacy notice they accepted. */
+    termsVersion: text('terms_version').notNull(),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('accounts_adult_check_ck', sql`${t.adultCheck} IN ('self-declared', 'digilocker')`),
+  ],
+);
+
+/**
+ * A signed-in browser. The cookie holds a random token; only its SHA-256 hash is stored, so a
+ * copy of this table cannot be used to sign in as anyone.
+ */
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_account_idx').on(t.accountId)],
+);
+
+/** One-time links sent by email: confirm the address, or set a new password. Hashed, like sessions. */
+export const emailTokens = pgTable(
+  'email_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('email_tokens_account_idx').on(t.accountId),
+    check('email_tokens_purpose_ck', sql`${t.purpose} IN ('verify-email', 'reset-password')`),
+  ],
+);
