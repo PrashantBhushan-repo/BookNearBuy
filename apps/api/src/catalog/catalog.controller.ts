@@ -2,12 +2,16 @@ import {
   getBookBySlug,
   getEditionByIsbn,
   listBooks,
+  relatedBooks,
+  trendingBooks,
   storedCoverPrefix,
   type Database,
   type ObjectStorage,
 } from '@booknearbuy/server';
 import {
   bookListQuerySchema,
+  trendingQuerySchema,
+  type BookSummary,
   coverSizeSchema,
   isbn13Schema,
   toIsbn13,
@@ -39,6 +43,20 @@ export class CatalogController {
   @Get('books')
   async list(@Query() query: unknown): Promise<BookListResponse> {
     return { books: await listBooks(this.database.db, validate(bookListQuerySchema, query)) };
+  }
+
+  /** Most opened lately, from anonymous counts: GET /trending?age=8&days=7 */
+  @Get('trending')
+  async trending(@Query() query: unknown): Promise<{ books: BookSummary[] }> {
+    return { books: await trendingBooks(this.database.db, validate(trendingQuerySchema, query)) };
+  }
+
+  /** "Families who opened this also opened": anonymous pairs, overlapping reading ages only. */
+  @Get('books/:slug/related')
+  async related(@Param('slug') slug: string): Promise<{ books: BookSummary[] }> {
+    const book = await getBookBySlug(this.database.db, validate(slugSchema, slug));
+    if (!book) throw new NotFoundException('No book with this id');
+    return { books: await relatedBooks(this.database.db, book.id) };
   }
 
   @Get('books/:slug')
