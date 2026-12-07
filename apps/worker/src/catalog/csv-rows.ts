@@ -2,6 +2,7 @@ import {
   cleanSubjects,
   inferKind,
   inferReadingAge,
+  notForChildren,
   type NormalizedBook,
 } from '@booknearbuy/server';
 import { bookKindSchema, toIsbn13, toLanguageTag } from '@booknearbuy/shared';
@@ -102,6 +103,9 @@ export function readCsvRow(record: Record<string, string>, line: number): CsvRow
   if (!language)
     return { type: 'error', line, reason: `language: "${row.language ?? ''}" is not known` };
 
+  if (notForChildren({ title: row.title, authors: row.authors, subjects: row.subjects })) {
+    return { type: 'skip', line, reason: 'not for children' };
+  }
   const age =
     row.age_from !== undefined && row.age_to !== undefined
       ? { from: Math.max(row.age_from, 6), to: Math.min(row.age_to, 14), source: 'source' as const }

@@ -31,3 +31,29 @@ export const trendingQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(30).default(7),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
+
+// ---------------------------------------------------------------------------------------------
+// Recommendations (stage R2): precomputed lists in Redis, assembled into shelves.
+
+export const RECOMMENDATIONS_QUEUE = 'recommendations';
+export const REBUILD_FEEDS_JOB = 'rebuild-feeds';
+
+export const shelfSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  why: z.string(),
+  books: z.array(bookSummarySchema),
+});
+export type Shelf = z.infer<typeof shelfSchema>;
+
+export const childShelvesResponseSchema = z.object({
+  shelves: z.array(shelfSchema),
+  /** When the lists were computed; null when they were not ready and the catalogue was used. */
+  builtAt: z.string().nullable(),
+});
+export type ChildShelvesResponse = z.infer<typeof childShelvesResponseSchema>;
+
+export const popularQuerySchema = z.object({
+  age: z.coerce.number().int().min(6).max(14),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+});

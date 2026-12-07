@@ -2,6 +2,7 @@ import {
   cleanSubjects,
   inferKind,
   inferReadingAge,
+  notForChildren,
   type NormalizedBook,
   type NormalizedEdition,
 } from '@booknearbuy/server';
@@ -80,6 +81,9 @@ export function mapSearchDoc(doc: SearchDoc, context: Context): MapResult {
   if (!title) return { ok: false, reason: 'no-title' };
 
   const subjects = doc.subject ?? [];
+  if (notForChildren({ title, authors: doc.author_name ?? [], subjects })) {
+    return { ok: false, reason: 'not-for-children' };
+  }
   const age = inferReadingAge({ subjects });
   if (!age) return { ok: false, reason: 'not-for-children' };
 
@@ -141,6 +145,9 @@ export function mapIsbnRecord(
   if (!title) return { ok: false, reason: 'no-title' };
 
   const subjects = work.subjects ?? [];
+  if (notForChildren({ title, authors: input.authors, subjects })) {
+    return { ok: false, reason: 'not-for-children' };
+  }
   const age = inferReadingAge({ subjects });
   if (!age) return { ok: false, reason: 'not-for-children' };
 

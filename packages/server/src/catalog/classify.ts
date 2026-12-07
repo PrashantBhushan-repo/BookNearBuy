@@ -59,9 +59,64 @@ const MATURE_TOPICS =
 const TEEN_SIGNS =
   /\b(young adult|teen fiction|teenagers?|teenage|nyt:young-adult|love stories|romance|man-woman relationships|dating|first love|(fifteen|sixteen|seventeen|eighteen)-year-old|high schools?|coming of age|bildungsroman)/;
 
-/** True when the subjects name a topic we never show to children. */
+/**
+ * Shelving tags for books written for adults. Strong ones ("Smut", "Spicy", "New adult") rule a
+ * book out whatever else it is tagged. Weak ones (a bare "Adult", "Adult fiction") are noisy:
+ * Open Library puts "ADULT" on The Adventures of Tom Sawyer, probably for one adult edition. They
+ * rule a book out only when nothing says it is for young readers.
+ */
+const STRONG_ADULT =
+  /\b(new adult|smut|spicy|steamy|dark romance|erotica|explicit( content)?|bdsm)\b|\b18\+/;
+const WEAK_ADULT =
+  /^adults?$|^adult (fiction|romance|literature|content|books?)$|\bfor adults\b|\bmature content\b/;
+
+/** A tag saying the book is for young readers. Teen signs only count next to one of these. */
+const YOUTH_SIGNS =
+  /\b(juvenile|children|child's|young adult|teens?|teen fiction|nyt:young-adult|nyt:childrens|middle grade|picture books?|school stories|bal sahitya)\b|बाल/;
+
+/**
+ * Books Open Library shelves for children by mistake, which no tag rule can catch (A Court of
+ * Wings and Ruin is tagged "Children's fiction"). An editorial list, kept short and explained:
+ * adult romance series and authors who write mainly for adults. Replace with an admin "hide this
+ * book" tool and reviewed ages from publishers or librarians.
+ */
+const ADULT_TITLES =
+  /^a court of (thorns and roses|mist and fury|wings and ruin|frost and starlight|silver flames)\b|^fifty shades\b|^haunting adeline\b|^hunting adeline\b/i;
+const ADULT_AUTHORS = new Set([
+  'colleen hoover',
+  'h. d. carlton',
+  'h.d. carlton',
+  'e. l. james',
+  'e.l. james',
+  'anna todd',
+  'penelope douglas',
+  'ana huang',
+  'tarryn fisher',
+]);
+
+/** True when the subjects name a topic or an audience we never show to children. */
 export function hasMatureTopic(subjects: readonly string[]): boolean {
-  return lower(subjects).some((s) => MATURE_TOPICS.test(s));
+  const tags = lower(subjects);
+  if (tags.some((s) => MATURE_TOPICS.test(s) || STRONG_ADULT.test(s))) return true;
+  const youth = tags.some((s) => YOUTH_SIGNS.test(s));
+  return !youth && tags.some((s) => WEAK_ADULT.test(s));
+}
+
+/**
+ * The reason a book must never be in a children's catalogue, or null. Checked before any
+ * reading age is worked out: mature topics, adult-audience tags, and the editorial list.
+ */
+export function notForChildren(input: {
+  title: string;
+  authors: readonly string[];
+  subjects: readonly string[];
+}): string | null {
+  if (hasMatureTopic(input.subjects)) return 'mature topic or adult audience';
+  if (ADULT_TITLES.test(input.title.trim())) return 'on the adult titles list';
+  if (input.authors.some((a) => ADULT_AUTHORS.has(a.trim().toLowerCase()))) {
+    return 'author writes for adults';
+  }
+  return null;
 }
 
 /**
@@ -94,7 +149,12 @@ export function inferReadingAge(input: {
   if (has(subjects, 'picture book', 'board book', 'stories in rhyme', 'toy and movable')) {
     return { from: 6, to: 7, source: 'rule' };
   }
-  if (subjects.some((s) => TEEN_SIGNS.test(s))) return { from: 12, to: 14, source: 'rule' };
+  // Teen signs (romance, dating, high school) count only on a book shelved for young readers:
+  // on their own they describe plenty of adult novels.
+  const youth = subjects.some((s) => YOUTH_SIGNS.test(s));
+  if (youth && subjects.some((s) => TEEN_SIGNS.test(s))) {
+    return { from: 12, to: 14, source: 'rule' };
+  }
   if (has(subjects, 'juvenile', "children's", 'children', 'bal sahitya', 'बाल')) {
     return { from: 8, to: 12, source: 'rule' };
   }
