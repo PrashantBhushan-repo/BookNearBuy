@@ -365,3 +365,50 @@ message at http://localhost:8025, so testing never emails a real person.
    as a new sign-up, and what happens instead?
 3. A page on another website contains a hidden form that posts to `/api/v1/auth/logout`. Which two
    protections stop it from signing a parent out, and how?
+
+## Stage F5, feature 2: child profiles, consent and data rights (2026-12-07)
+
+### Data minimisation
+A profile holds only what choosing books needs: a nickname, year of birth or class, board,
+reading level, languages and interests from fixed lists. Fixed lists mean no free text, so a
+parent cannot accidentally type a school name or a medical detail into a "notes" box. Year of
+birth instead of a birthday gives the age to within a year, which is enough for books.
+
+### Consent as data
+Consent is not a tick-box that disappears: each one is a row in `consents` with the purpose, the
+version of the wording, and when it was given. The profile and its consent are written in one
+**transaction**, so a profile can never exist without the consent that allowed it. Deleting the
+profile is how consent is withdrawn (DPDP Act section 6(4): as easy to withdraw as to give).
+
+### Authorisation: "not found", not "forbidden"
+Every query for a child includes `WHERE account_id = <signed-in parent>`. Another family's child
+id gives 404, exactly like an id that does not exist, so nobody can even learn that it exists.
+This kind of check (does this row belong to this user?) is the most common thing web apps get
+wrong; it has its own tests for read, change and delete.
+
+### Rights over your data
+- **Access**: `GET /account/export` returns everything we keep as a JSON file (DPDP section 11).
+- **Erasure**: `POST /account/delete` removes the account; `ON DELETE CASCADE` on every table that
+  points to it removes children, consents, sessions and links in the same statement (section 12).
+  The password is asked again so a phone left signed in cannot wipe a family's account.
+
+### Shelves from what the parent said, not from tracking
+DPDP section 9(3) forbids behavioural monitoring of children even with consent. So a child's
+shelves come only from declared data: age, languages, interests and class. Every shelf passes the
+child's age to the catalogue, so no book outside their range can appear (the rule in CLAUDE.md).
+
+### Decisions
+| Decision | Reason | Trade-off |
+|---|---|---|
+| Year of birth or class, not date of birth | Enough for books; less personal data | Age can be a year off |
+| Fixed interest list | No free text about a child; maps to searches | Parents cannot add their own interests |
+| Deleting a profile deletes its consent record | Simple, and nothing about the child is left | No history of past consents for deleted children |
+| Password to delete the account | Protects against a borrowed signed-in phone | One more step for the parent |
+
+### Questions you should be able to answer
+1. A parent changes the id in `/account/children/<id>/edit` to another family's child. Walk through
+   what the API does and why the answer is 404 rather than 403.
+2. Why are the child profile and its consent written in one transaction, and what could go wrong
+   if they were two separate writes?
+3. Which tables does deleting an account touch, and what in the schema makes that a single
+   statement?

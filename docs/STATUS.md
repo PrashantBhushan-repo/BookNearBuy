@@ -2,7 +2,8 @@
 
 ## Current stage
 **F5 (parent accounts, child profiles, activity): in progress.** Feature 1, parent accounts, is
-built (2026-12-07). Next: feature 2, child profiles. F1 to F4 are done.
+merged; feature 2, child profiles with consent and data rights, is built (2026-12-07). Next:
+feature 3, activity, after a decision on what DPDP section 9(3) allows. F1 to F4 are done.
 
 Work now happens feature by feature on `feature/...` branches, merged into `main` when complete
 and CI is green. See `docs/stages/F5.md`.
@@ -12,15 +13,15 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 ## What exists
 | Part | What it does now |
 |---|---|
-| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
-| `apps/api` | NestJS + Fastify. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
+| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
+| `apps/api` | NestJS + Fastify. Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Admin (bearer `ADMIN_API_TOKEN`): start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
 | `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Heartbeat on `system` |
 | `services/ml` | FastAPI; `GET /health` |
 | `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
 | `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, search, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
 | `services/mock-partners` | Placeholder (N4, N5) |
-| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `app_meta`. The database refuses reading ages outside 6 to 14. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
+| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `app_meta`. The database refuses reading ages outside 6 to 14. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
 | Catalogue (local, 2026-12-02) | 6,558 children's books: 5,652 from Open Library, 906 NCERT textbooks (classes 1 to 9, 23 languages); 6,607 editions, 3,912 authors. Covers were still downloading at the time of writing |
 | `seed/catalog/` | `ncert-textbooks.csv`, built by `scripts/build-ncert-csv.mjs` |
 | CI | `.github/workflows/ci.yml`: format, lint, type-check, tests, build, then Playwright + axe |
@@ -79,6 +80,14 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose down -v` | Stop and **delete all local data** |
 
+## Verified on 2026-12-07 (F5 feature 2: child profiles)
+- Tests: shared 14 (reading age from year or class, form rules), server 56 (profiles with consent,
+  other families blocked, limit of 8, export, cascade delete), API 46 (10 for children and data
+  rights: consent required, 404 for other families, cross-site refused, export file, delete only
+  with the password).
+- Playwright 75 checks, including a full journey: sign up, add a child (refused without consent),
+  shelves for age 8, download the data file, delete the account.
+
 ## Verified on 2026-12-07 (F5 feature 1: parent accounts)
 - Tests: server 50 (accounts, sessions, links on real Postgres), API 36 (13 for accounts: sign-up,
   same answer for taken emails, adult and terms required, unconfirmed email, one-time links,
@@ -125,6 +134,9 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 - Accounts: adulthood is self-declared (a DigiLocker age check is needed before rule 10 applies,
   about May 2027); no account deletion or data download yet (feature 2); no "signed-in devices"
   list; login rate limits fail open if Redis is down; emails are plain text.
+- Children: shelves come from Open Library's tags, so some books land on the wrong shelf or age
+  (an Elon Musk biography among "Stories", Agatha Christie among Hindi books for age 8). Needs an
+  admin tool to hide or re-age books. Search does not yet default to a chosen child's age.
 - Reading ages come from rules over Open Library subjects, so some will be wrong. Example: *A
   Court of Thorns and Roses* is shelved as young adult and gets 12 to 14, though it has adult
   content its subjects do not mention. Needs an admin way to hide or re-age a book (admin stage)

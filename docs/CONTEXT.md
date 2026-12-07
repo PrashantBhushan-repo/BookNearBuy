@@ -216,4 +216,6 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   F5 split into parent accounts, child profiles, activity events. Owner chose email + password
   for parents. DPDP rule 10 and section 9 read: adults only, verifiable parental consent, and no
   tracking or behavioural monitoring of children even with consent (affects F5 feature 3 and R).
+- 2026-12-07: F5 feature 1 merged. Feature 2 built: child profiles with recorded consent, shelves
+  from declared data only, data export and account deletion.
 
