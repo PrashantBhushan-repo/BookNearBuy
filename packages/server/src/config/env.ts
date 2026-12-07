@@ -64,6 +64,10 @@ export const workerEnvSchema = baseEnvSchema.extend({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.string().min(3).default('BookNearBuy <hello@booknearbuy.local>'),
+  /** The Python ML service; only workers call it, never a user request. */
+  ML_URL: z.url().default('http://127.0.0.1:8000'),
+  /** How often the recommendation lists in Redis are rebuilt, in minutes. */
+  FEEDS_REBUILD_MINUTES: z.coerce.number().int().min(1).default(60),
 });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 

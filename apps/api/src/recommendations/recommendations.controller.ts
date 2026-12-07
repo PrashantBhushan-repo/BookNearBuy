@@ -87,7 +87,6 @@ export class RecommendationsController {
     const languages = new Set([...child.languages, 'und']);
     const used = new Set<string>();
     const shelves: Shelf[] = [];
-    let builtAt: string | null = null;
 
     const add = (key: string, title: string, why: string, books: BookSummary[]) => {
       const fresh = books.filter((book) => !used.has(book.id)).slice(0, SHELF);
@@ -96,7 +95,7 @@ export class RecommendationsController {
     };
 
     const popular = await this.readList(`popular:${age}`, 60);
-    builtAt = popular.builtAt;
+    const builtAt = popular.builtAt;
     const popularBooks =
       popular.ids.length > 0
         ? await summariesByIds(this.database.db, popular.ids)
