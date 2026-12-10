@@ -31,7 +31,7 @@ credit it. Update this file before adding a source.
 | What we take | Books (title, authors, ISBN) and about 6 million ratings and "to read" marks from about 53,000 anonymous readers |
 | How | `pnpm ml:data` downloads books.csv, ratings.csv and to_read.csv once from github.com/zygmuntz/goodbooks-10k into the git-ignored `data/raw/`; SHA-256 of each file goes in the manifest |
 | Permission | Creative Commons Attribution-ShareAlike 4.0 (the repository's LICENSE file). Credit: Zygmunt Zając, goodbooks-10k. Derived data files stay under the same licence if shared; we do not commit or publish them |
-| Use | Offline training and evaluation of recommenders only (R stages). Only books matched to our 6-to-14 catalogue are used. Readers are adults on a public site, not BookNearBuy users |
+| Use | Offline training and evaluation of recommenders (R stages). From R4, also "readers who liked this also read": the daily content job counts how many goodbooks readers read both of two books (totals only, no reader kept) into `work_also_read`, and book pages show the top books from it, crediting goodbooks-10k in the shelf's explanation and the privacy notice. Only books matched to our 6-to-14 catalogue are used. Readers are adults on a public site, not BookNearBuy users. If we ever publish the `work_also_read` table itself as a dataset, it must carry CC BY-SA 4.0 |
 | First used | 2026-12-07 (stage R1) |
 
 ## multilingual-e5-small (embedding model)
