@@ -447,3 +447,26 @@ export const workSimilar = pgTable(
     index('work_similar_rank_idx').on(t.workId, t.rank),
   ],
 );
+
+/**
+ * "Readers of this also read" (R4): item-to-item lists built by the ML service from how many
+ * public goodbooks-10k readers shelved both books. Anonymous counts only: no child's history is
+ * involved. Replaced in one transaction by the daily content refresh.
+ */
+export const workAlsoRead = pgTable(
+  'work_also_read',
+  {
+    workId: uuid('work_id')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    otherId: uuid('other_id')
+      .notNull()
+      .references(() => works.id, { onDelete: 'cascade' }),
+    rank: smallint('rank').notNull(),
+    together: integer('together').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workId, t.otherId] }),
+    index('work_also_read_rank_idx').on(t.workId, t.rank),
+  ],
+);

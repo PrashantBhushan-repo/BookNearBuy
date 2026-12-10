@@ -50,13 +50,15 @@ class ContentRefreshResult(BaseModel):
     books: int
     embedded: int
     similar_rows: int
+    also_read_rows: int
     seconds: float
 
 
 @app.post("/content/refresh")
 def refresh_content() -> ContentRefreshResult:
     """
-    Embeds new or changed books and rebuilds "more like this" lists in PostgreSQL. The first run
+    Embeds new or changed books and rebuilds "more like this" and "readers also read" lists in
+    PostgreSQL. The first run
     embeds every book (a few minutes on a laptop CPU); later runs only the changed ones.
     """
     result = refresh(encoder)
@@ -64,5 +66,6 @@ def refresh_content() -> ContentRefreshResult:
         books=result.books,
         embedded=result.embedded,
         similar_rows=result.similar_rows,
+        also_read_rows=result.also_read_rows,
         seconds=result.seconds,
     )

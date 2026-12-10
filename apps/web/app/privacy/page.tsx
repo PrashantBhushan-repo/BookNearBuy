@@ -55,9 +55,10 @@ export default function PrivacyPage() {
             When anyone opens a book page or picks a search result, we add one to that book&rsquo;s
             count, and note which books are opened in the same visit. We keep only the totals: no
             account, child, address or device is attached, and the raw events are deleted within
-            seconds. These totals give &ldquo;Most opened this week&rdquo; and &ldquo;Families who
-            opened this also opened&rdquo;. If your browser sends the Global Privacy Control signal,
-            nothing is counted.
+            seconds. These totals give &ldquo;Most opened this week&rdquo; and the first books in
+            &ldquo;Readers who liked this also read&rdquo;; the rest of that shelf comes from
+            public, anonymous reading lists (goodbooks-10k), not from anyone here. If your browser
+            sends the Global Privacy Control signal, nothing is counted.
           </p>
         </section>
         <section>

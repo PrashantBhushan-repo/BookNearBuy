@@ -218,7 +218,7 @@ export async function searchCatalogue(params: SearchParams): Promise<SearchRespo
   return fetchJson(`/search?${query}`, searchResponseSchema, { revalidate: 0 });
 }
 
-/** "Families who opened this also opened", from anonymous counts. Empty when there are none. */
+/** "Readers who liked this also read", from anonymous counts. Empty when there are none. */
 export async function relatedBooksFor(slug: string): Promise<BookSummary[]> {
   const result = await fetchJson(`/books/${slug}/related`, relatedBooksResponseSchema);
   return result?.books ?? [];

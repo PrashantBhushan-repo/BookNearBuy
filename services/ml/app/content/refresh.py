@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import psycopg
 
+from app.content.also_read import also_read_lists, goodbooks_reads, read_together, save_also_read
 from app.content.embed import Encoder, Matrix, book_text, text_hash
 from app.content.similar import Books, title_key, top_similar
 from app.data.catalogue import database_url, load_catalogue
@@ -29,6 +30,7 @@ class RefreshResult:
     books: int
     embedded: int
     similar_rows: int
+    also_read_rows: int
     seconds: float
 
 
@@ -130,6 +132,7 @@ def refresh(
     *,
     url: str | None = None,
     load: Callable[[str], pd.DataFrame] = load_catalogue,
+    reads: Callable[[], pd.DataFrame | None] = goodbooks_reads,
 ) -> RefreshResult:
     started = time.monotonic()
     db = url or database_url()
@@ -151,8 +154,14 @@ def refresh(
 
         books = books_of(catalogue, load_vectors(conn, ids, encoder.dimensions))
         similar = top_similar(books, k=SIMILAR_PER_BOOK)
+        # R4: "readers of this also read", only where the goodbooks data was built.
+        public_reads = reads()
+        also_read = {}
+        if public_reads is not None:
+            also_read = also_read_lists(*read_together(public_reads), catalogue)
         # One transaction: readers see the old lists until the new ones are complete.
         with conn.transaction():
             rows = save_similar(conn, similar)
+            also_rows = save_also_read(conn, also_read) if public_reads is not None else 0
 
-    return RefreshResult(len(ids), len(todo), rows, round(time.monotonic() - started, 2))
+    return RefreshResult(len(ids), len(todo), rows, also_rows, round(time.monotonic() - started, 2))

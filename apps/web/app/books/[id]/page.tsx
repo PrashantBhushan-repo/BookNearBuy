@@ -337,8 +337,8 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
       </div>
 
       <MoreBooks
-        title="Families who opened this also opened"
-        why="Counted anonymously across everyone, for readers of a similar age. We do not track who opened what."
+        title="Readers who liked this also read"
+        why="Books often opened in the same visit here, then books many readers of the public goodbooks-10k lists also read. Only totals are counted, for readers of a similar age; we do not track who opened what."
         books={related}
       />
       <MoreBooks

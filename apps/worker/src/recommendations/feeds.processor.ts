@@ -31,10 +31,12 @@ const ML_CALLS = {
       books: z.number().int(),
       embedded: z.number().int(),
       similar_rows: z.number().int(),
+      also_read_rows: z.number().int(),
       seconds: z.number(),
     }),
-    describe: (r: { books: number; embedded: number; seconds: number }) =>
-      `Book embeddings refreshed: ${r.embedded} of ${r.books} books embedded, ${r.seconds}s`,
+    describe: (r: { books: number; embedded: number; also_read_rows: number; seconds: number }) =>
+      `Book lists refreshed: ${r.embedded} of ${r.books} books embedded, ` +
+      `${r.also_read_rows} also-read rows, ${r.seconds}s`,
   },
 } as const;
 type MlJob = keyof typeof ML_CALLS;
