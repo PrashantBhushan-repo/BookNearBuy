@@ -764,3 +764,39 @@ re-orders for *variety*. The result is "Picked for <name>", the first shelf on a
 2. Why did the first R5 list give a Hindi-reading child no Hindi books, and why is the fix a
    rule rather than more training?
 3. What does the MMR lambda trade, and why did the embeddings need centring before it worked?
+
+## Stage R6: feed serving and home page (2026-12-11)
+
+**What it is.** The home page now is the recommendation feed. A signed-in parent lands on
+"Books for <child>"; anyone else picks an age. One API call returns every shelf, built from the
+lists the ML service precomputed, in about 15 ms.
+
+**Concepts and decisions**
+- **Round trips, not work, make pages slow.** The old child page asked Redis and PostgreSQL once
+  per shelf, waiting for each answer before the next. Now all list reads go in one Redis
+  *pipeline* (many commands sent together, one reply) and all book cards come from one
+  `where id in (...)` query. Seven shelves: p50 15 ms, p95 22 ms.
+- **Measure where time goes: Server-Timing.** The API adds `Server-Timing: redis;dur=4,
+  db;dur=9`; the browser's network panel shows it beside each request. Measuring before and
+  after is how you know an optimisation worked.
+- **Plans, then assembly.** Each shelf is a small plan (where its books come from, how to show
+  it); one assembler turns any list of plans into shelves with the same rules (each book once,
+  at least three books). Child pages and the age view share it.
+- **Optional sign-in.** `OptionalSessionGuard` attaches the parent when the cookie is valid and
+  lets everyone else through, so one route serves both.
+- **State in the address.** `/?age=11` and `/?child=...` are links: server-rendered, shareable,
+  back-button friendly, and nothing is stored about a visitor (no cookie for the age).
+- **Graceful degradation.** Redis reads have a 300 ms limit; past it the page uses the
+  catalogue's own order and says so. One e2e run hit it once under parallel load, which is
+  the fallback working, and why the message must not claim the lists are "being prepared".
+
+**Trade-offs**
+- Pages are assembled per request rather than cached whole: a few milliseconds more, but no
+  stale pages after a book is hidden or an age is corrected.
+- The age picker defaults to 8 for visitors; a parent's child decides it for them.
+
+**Questions you should be able to answer**
+1. Why does one Redis pipeline beat seven separate reads even though Redis does the same work?
+2. What does the Server-Timing header tell you that the total response time does not?
+3. Why are the age and child switchers links rather than buttons that change state in the
+   browser, and what does that mean for privacy?
