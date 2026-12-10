@@ -153,3 +153,57 @@ class CoOccurrence(CountPopularity):
         if len(picked) < k:
             picked += [w for w in self._top(age, {work_id, *picked}, k - len(picked))]
         return picked
+
+
+class NormalisedCoOccurrence(CoOccurrence):
+    """
+    Opened together, divided by how popular both books are (a cosine of the two reader sets):
+    "together 30 times" means more for two rarely read books than for two famous ones.
+    """
+
+    name = "co-occurrence-normalised"
+
+    def related(self, work_id: str, age: int, k: int) -> list[str]:
+        own = self.score.get(work_id, 0.0) or 1.0
+        together = {
+            w: n / np.sqrt(own * (self.score.get(w, 0.0) or 1.0))
+            for w, n in self.pairs.get(work_id, Counter()).items()
+            if n >= 2 and self.age_ok[w][0] <= age <= self.age_ok[w][1]
+        }
+        picked = _ranked(together, {work_id}, k)
+        if len(picked) < k:
+            picked += [w for w in self._top(age, {work_id, *picked}, k - len(picked))]
+        return picked
+
+
+class CappedCoOccurrence(CoOccurrence):
+    """
+    Read together, with the rules every BookNearBuy shelf follows: at most `cap` books by one
+    author and no other copy of the same title, so one series cannot fill the list.
+    """
+
+    name = "co-occurrence-capped"
+
+    def __init__(self, catalogue: Catalogue, train: pd.DataFrame, cap: int = 2) -> None:
+        super().__init__(catalogue, train)
+        self.cap = cap
+        frame = catalogue.frame
+        self.title = {str(w): str(t).casefold().strip() for w, t in frame["title"].items()}
+
+    def related(self, work_id: str, age: int, k: int) -> list[str]:
+        own_title = self.title.get(work_id, "")
+        per_author: Counter[str] = Counter({self.catalogue.author_of(work_id): 1})
+        picked: list[str] = []
+        for w, n in self.pairs.get(work_id, Counter()).most_common():
+            if n < 2 or not self.age_ok[w][0] <= age <= self.age_ok[w][1]:
+                continue
+            author = self.catalogue.author_of(w)
+            if self.title[w] == own_title or per_author[author] >= self.cap:
+                continue
+            per_author[author] += 1
+            picked.append(w)
+            if len(picked) == k:
+                break
+        if len(picked) < k:
+            picked += [w for w in self._top(age, {work_id, *picked}, k - len(picked))]
+        return picked

@@ -71,6 +71,13 @@
       "when": 1796657476639,
       "tag": "0009_content_embeddings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796910120941,
+      "tag": "0010_also_read",
+      "breakpoints": true
     }
   ]
 }

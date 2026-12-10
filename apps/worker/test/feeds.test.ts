@@ -19,7 +19,15 @@ describe('FeedsProcessor', () => {
       calls++;
       if (req.method === 'POST' && req.url === '/content/refresh') {
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ books: 10, embedded: 2, similar_rows: 380, seconds: 1.5 }));
+        res.end(
+          JSON.stringify({
+            books: 10,
+            embedded: 2,
+            similar_rows: 380,
+            also_read_rows: 120,
+            seconds: 1.5,
+          }),
+        );
         return;
       }
       if (req.method !== 'POST' || req.url !== '/feeds/rebuild') {
@@ -73,6 +81,7 @@ describe('FeedsProcessor', () => {
       books: 10,
       embedded: 2,
       similar_rows: 380,
+      also_read_rows: 120,
       seconds: 1.5,
     });
   });

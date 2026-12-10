@@ -11,6 +11,7 @@ import {
   pairKey,
   runMigrations,
   upsertBook,
+  workAlsoRead,
   workSimilar,
   type Database,
 } from '@booknearbuy/server';
@@ -46,6 +47,7 @@ describe('anonymous activity: /api/v1/activity, /trending, /books/:slug/related'
       ['m', 'Matilda', [7, 11]],
       ['b', 'The BFG', [7, 11]],
       ['h', 'The Hunger Games', [12, 14]],
+      ['c', 'Charlie and the Chocolate Factory', [8, 12]],
     ] as const) {
       const result = await upsertBook(database.db, {
         source: 'test',
@@ -162,6 +164,23 @@ describe('anonymous activity: /api/v1/activity, /trending, /books/:slug/related'
     expect(
       (await app.inject({ method: 'GET', url: '/api/v1/books/nope-x/related' })).statusCode,
     ).toBe(404);
+  });
+
+  it('adds books public readers also read after our own, once each', async () => {
+    // As the ML service would write them from goodbooks-10k.
+    await database.db.insert(workAlsoRead).values([
+      { workId: ids.m ?? '', otherId: ids.h ?? '', rank: 1, together: 40 },
+      { workId: ids.m ?? '', otherId: ids.c ?? '', rank: 2, together: 30 },
+      { workId: ids.m ?? '', otherId: ids.b ?? '', rank: 3, together: 20 },
+    ]);
+    const response = await app.inject({ method: 'GET', url: '/api/v1/books/matilda-m/related' });
+
+    expect(response.statusCode).toBe(200);
+    // Our own pair (The BFG) first and only once; The Hunger Games is still for other ages.
+    expect(relatedBooksResponseSchema.parse(response.json()).books.map((b) => b.title)).toEqual([
+      'The BFG',
+      'Charlie and the Chocolate Factory',
+    ]);
   });
 
   it('lists books like this one, without other ages or hidden books', async () => {

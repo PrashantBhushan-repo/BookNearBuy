@@ -1,21 +1,13 @@
 """R3: book text, embeddings, similar lists, and the refresh job against a real PostgreSQL."""
 
-import subprocess
-from collections.abc import Iterator
-from pathlib import Path
-
 import numpy as np
 import psycopg
-import pytest
 
 from app.content.embed import HashingEncoder, book_text, text_hash
 from app.content.refresh import from_vector_literal, refresh, to_vector_literal
 from app.content.similar import Books, title_key, top_similar
 from app.data.catalogue import load_catalogue
-from app.data.paths import REPO_ROOT
-
-TEST_IMAGE = "booknearbuy-postgres:16-test"
-MIGRATIONS = REPO_ROOT / "packages" / "server" / "drizzle"
+from tests.conftest import add_book
 
 
 def test_book_text_reads_like_a_short_description() -> None:
@@ -78,51 +70,12 @@ def test_another_copy_of_the_same_title_is_not_more_like_this() -> None:
 
 
 # ---------------------------------------------------------------------------------------------
-# Against PostgreSQL with our migrations, like the TypeScript tests.
+# Against PostgreSQL with our migrations (the `database` fixture is in conftest.py).
 
 
-def image_available() -> bool:
-    result = subprocess.run(
-        ["docker", "image", "inspect", TEST_IMAGE], capture_output=True, check=False
-    )
-    return result.returncode == 0
-
-
-def apply_migrations(url: str) -> None:
-    with psycopg.connect(url, autocommit=True) as conn:
-        for path in sorted(Path(MIGRATIONS).glob("*.sql")):
-            for statement in path.read_text(encoding="utf-8").split("--> statement-breakpoint"):
-                if statement.strip():
-                    conn.execute(statement.encode())
-
-
-@pytest.fixture(scope="module")
-def database() -> Iterator[str]:
-    if not image_available():
-        pytest.skip(
-            f"Docker image {TEST_IMAGE} not built (docker build -t {TEST_IMAGE} infra/postgres)"
-        )
-    from testcontainers.community.postgres import PostgresContainer
-
-    with PostgresContainer(TEST_IMAGE, driver=None) as container:
-        url = container.get_connection_url()
-        apply_migrations(url)
-        yield url
-
-
-def add_book(url: str, ref: str, title: str, ages: tuple[int, int], subjects: list[str]) -> str:
-    with psycopg.connect(url) as conn:
-        row = conn.execute(
-            """
-            insert into works (slug, title, kind, age_from, age_to, age_source, language,
-                               subjects, author_names, source, source_ref, fetched_at)
-            values (%s, %s, 'fiction', %s, %s, 'rule', 'en', %s, %s, 'test', %s, now())
-            returning id::text
-            """,
-            (ref, title, ages[0], ages[1], subjects, f"Author {ref}", ref),
-        ).fetchone()
-    assert row is not None
-    return str(row[0])
+def no_reads() -> None:
+    """No goodbooks data: R3's tests are about embeddings only."""
+    return None
 
 
 def test_refresh_embeds_only_what_changed_and_lists_similar_books(database: str) -> None:
@@ -135,13 +88,13 @@ def test_refresh_embeds_only_what_changed_and_lists_similar_books(database: str)
         conn.execute("update works set hidden_at = now() where id = %s", (hidden,))
 
     encoder = HashingEncoder()
-    first = refresh(encoder, url=url, load=load_catalogue)
+    first = refresh(encoder, url=url, load=load_catalogue, reads=no_reads)
     assert (first.books, first.embedded) == (3, 3)
-    assert refresh(encoder, url=url, load=load_catalogue).embedded == 0
+    assert refresh(encoder, url=url, load=load_catalogue, reads=no_reads).embedded == 0
 
     with psycopg.connect(url) as conn:
         conn.execute("update works set title = 'The Tiger Who Came' where id = %s", (tiger,))
-    assert refresh(encoder, url=url, load=load_catalogue).embedded == 1
+    assert refresh(encoder, url=url, load=load_catalogue, reads=no_reads).embedded == 1
 
     with psycopg.connect(url) as conn:
         ranked = conn.execute(

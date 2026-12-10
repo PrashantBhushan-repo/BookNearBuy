@@ -379,21 +379,31 @@ function toSearchResponse(
 export const MIN_TOGETHER = 2;
 
 /**
- * "Families who opened this also opened": books most often opened in the same visit as this one,
- * whose reading ages overlap with it, so a picture book never leads to a teen novel.
+ * "Readers who liked this also read": two anonymous sources, in this order.
+ * 1. Our own: books most often opened in the same visit as this one (book_pairs).
+ * 2. Public: books the same goodbooks-10k readers also read (work_also_read, built by the ML
+ *    service in R4). Covers the many books our own visitors have not opened together yet.
+ * A book in both lists appears once, at its first place. Reading ages must overlap, so a picture
+ * book never leads to a teen novel; hidden books are left out by summarySelect.
  */
 export async function relatedBooks(db: Db, workId: string, limit = 12): Promise<BookSummary[]> {
   const result = await db.execute<SummaryRow>(sql`
     with source as (select id, age_from, age_to from works where id = ${workId}),
-    related as (
-      select case when p.work_a = s.id then p.work_b else p.work_a end as id, p.together
+    candidates as (
+      select case when p.work_a = s.id then p.work_b else p.work_a end as id,
+             0 as tier, -p.together as place
       from book_pairs p, source s
       where (p.work_a = s.id or p.work_b = s.id) and p.together >= ${MIN_TOGETHER}
+      union all
+      select a.other_id, 1, a.rank from work_also_read a, source s where a.work_id = s.id
+    ),
+    related as (
+      select distinct on (id) id, tier, place from candidates order by id, tier, place
     )
-    ${summarySelect(sql`, r.together`)}
+    ${summarySelect(sql`, r.tier, r.place`)}
     join related r on r.id = w.id
     join source s on w.age_from <= s.age_to and w.age_to >= s.age_from
-    order by r.together desc, w.source_popularity desc
+    order by r.tier, r.place, w.source_popularity desc
     limit ${limit}`);
   return result.rows.map(toSummary);
 }

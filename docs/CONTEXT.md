@@ -87,8 +87,9 @@ PostgreSQL for nearly all data.
 - [x] F5 Users, onboarding, activity events (done 2026-12-07)
 - [x] R1 Training data and eval harness (built 2026-12-07)
 - [x] R2 Cold start and popularity (built 2026-12-07)
-- [ ] R3 Content-based (embeddings)
-- [ ] R4 Collaborative filtering
+- [x] A Book review tool for editors (done 2026-12-07)
+- [x] R3 Content-based (embeddings) (done 2026-12-07)
+- [x] R4 Collaborative filtering (built 2026-12-10)
 - [ ] R5 Hybrid ranking and diversity
 - [ ] R6 Feed serving and home page
 - [ ] R7 Experiments and monitoring

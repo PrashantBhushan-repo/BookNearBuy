@@ -72,8 +72,12 @@ class ContentRelated:
         titles: list[str],
         pairs: CoOccurrence | None = None,
         author_cap: int = 2,
+        fallback: "ContentRelated | None" = None,
     ) -> None:
-        """vectors and titles in the order of base.ids. With pairs: books opened together first."""
+        """
+        vectors and titles in the order of base.ids. With pairs: books opened together first.
+        With fallback (R4): its closest books fill what is left, for books these vectors miss.
+        """
         self.name = name
         self.base = base
         self.vectors = vectors
@@ -81,6 +85,7 @@ class ContentRelated:
         self.row_of = {w: i for i, w in enumerate(base.ids)}
         self.pairs = pairs
         self.author_cap = author_cap
+        self.fallback = fallback
 
     def for_profile(self, profile: Profile, k: int) -> list[str]:
         return self.base.for_profile(profile, k)
@@ -124,4 +129,6 @@ class ContentRelated:
             ][:k]
         if len(picked) < k:
             picked += self.more_like(work_id, age, k - len(picked), {work_id, *picked})
+        if len(picked) < k and self.fallback is not None:
+            picked += self.fallback.more_like(work_id, age, k - len(picked), {work_id, *picked})
         return picked

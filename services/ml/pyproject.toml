@@ -11,6 +11,7 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pyarrow>=26.0.1",
     "redis>=8.2.0",
+    "scipy>=1.18.1",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -39,8 +40,12 @@ dev = [
     "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "scipy-stubs>=1.18.1.1",
     "testcontainers[postgres]>=4.15.0",
 ]
 embed = [
     "sentence-transformers>=6.3.0",
+]
+eval = [
+    "implicit>=0.7.3",
 ]

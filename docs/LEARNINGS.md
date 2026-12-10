@@ -669,3 +669,51 @@ jungle story. For each book we precompute the 40 closest books, and the book pag
 2. How does the text hash make the refresh incremental, and what happens when we change the model?
 3. The interest-by-meaning setting passed the metric rule. Why did we still not ship it, and
    why did "more like this" ship although it scored worse than popularity offline?
+
+## Stage R4: collaborative filtering (2026-12-10)
+
+**What it is.** "Readers who liked this also read": for each book, the books that the same
+readers also read. The counts come from goodbooks-10k (public, anonymous adult readers) and from
+our own anonymous "opened in the same visit" totals. The book page shows ours first, then the
+public ones.
+
+**Concepts and decisions**
+- **Collaborative filtering.** Instead of reading a book's text (R3), it learns from who read
+  what. Two flavours were compared. *Item-to-item counts*: put reads in a readers x books
+  matrix X of 0s and 1s; then `X.T @ X` is a books x books matrix whose cell (a, b) is how
+  many readers read both a and b. *ALS (alternating least squares)*: learn a short vector for
+  every reader and every book so that their dot product predicts "read it"; related books are
+  books with close vectors.
+- **Measure, then choose.** ALS was tuned on the validation split over 64 settings, then scored
+  once on the test split beside the baselines. Plain counts won (NDCG@10 0.138 against 0.098).
+  With about 1,000 books and a few thousand readers there is too little data for the factors
+  to learn more than counting already sees; the best ALS setting was the smallest one. The
+  code and report are kept so the decision can be rechecked when we have more data.
+- **Sparse matrices.** Most readers read a few dozen of 1,155 books, so X is almost all zeros.
+  `scipy.sparse` stores only the ones, and the product takes about a second.
+- **Accuracy is not the only goal.** Capping each list at two books per author lowers NDCG by
+  about 11% but raises author variety from 0.58 to 0.78. A child scrolling a shelf of six
+  Rick Riordan books learns nothing new; we chose variety and wrote down its cost.
+- **Privacy by design.** Only book-to-book counts are used, summed over everyone. No child's
+  own history is an input, so this is not behavioural monitoring (DPDP s.9(3)). The public
+  source is credited on the shelf and in the privacy notice (CC BY-SA asks for attribution).
+- **Two sources, one list, in SQL.** `relatedBooks` puts both sources in one `union all` with
+  a tier (0 for ours, 1 for public), then `distinct on (id)` keeps each book once at its best
+  place. Ages and hidden books are checked at read time, as for every shelf.
+- **Heavy, optional dependencies.** `implicit` is needed only to rerun the evaluation, so it
+  sits in an optional `eval` group like `embed`; the service and CI do not install it.
+
+**Trade-offs**
+- Only books that appear in goodbooks-10k (1,155 of 6,546) get a public list; Hindi and NCERT
+  books rely on our own pairs and "more like this".
+- Raw counts favour very popular books (Harry Potter follows Matilda). Normalising fixed that
+  only by losing accuracy; balancing it is R5's job.
+- The lists are rebuilt daily, so a new book waits up to a day for its list.
+
+**Questions you should be able to answer**
+1. Why does `X.T @ X` count, for every pair of books, how many readers read both, and why do
+   we keep only each reader's first 50 books?
+2. ALS is a more advanced method, so why did plain counts win here, and what would make you
+   test ALS again?
+3. How does the `relatedBooks` query keep a book that is in both lists only once, and why is
+   a child's own reading history never part of R4?
