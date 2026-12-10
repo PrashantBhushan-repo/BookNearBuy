@@ -1,0 +1,7 @@
+{
+  "ranker": "ltr",
+  "also_weight": 0.0,
+  "content_weight": 0.1,
+  "mmr_lambda": 0.9,
+  "interest_boost": 0.0
+}

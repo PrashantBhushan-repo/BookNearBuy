@@ -11,8 +11,11 @@ import {
   childInputSchema,
   createChildRequestSchema,
   MAX_CHILDREN,
+  REBUILD_FEEDS_JOB,
+  RECOMMENDATIONS_QUEUE,
   type Child,
 } from '@booknearbuy/shared';
+import { InjectQueue } from '@nestjs/bullmq';
 import {
   Body,
   ConflictException,
@@ -29,10 +32,14 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Queue } from 'bullmq';
 import { z } from 'zod';
 import { validate } from '../common/validate.js';
 import { DATABASE } from '../infrastructure/infrastructure.module.js';
 import { SameSiteGuard, SessionGuard, type RequestWithAccount } from './guards.js';
+
+/** A new or changed profile gets its "Picked for" list from a rebuild this soon after saving. */
+const REBUILD_AFTER_CHILD_MS = 10_000;
 
 const accountIdOf = (request: RequestWithAccount): string => {
   if (!request.account) throw new NotFoundException();
@@ -46,7 +53,22 @@ const accountIdOf = (request: RequestWithAccount): string => {
 @Controller('children')
 @UseGuards(SessionGuard)
 export class ChildrenController {
-  constructor(@Inject(DATABASE) private readonly database: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly database: Database,
+    @InjectQueue(RECOMMENDATIONS_QUEUE) private readonly recommendationsQueue: Queue,
+  ) {}
+
+  /** One rebuild for any number of saves in the next few seconds, from any family. */
+  private async rebuildSoon(): Promise<void> {
+    await this.recommendationsQueue.add(
+      REBUILD_FEEDS_JOB,
+      {},
+      {
+        delay: REBUILD_AFTER_CHILD_MS,
+        deduplication: { id: 'after-child', ttl: REBUILD_AFTER_CHILD_MS },
+      },
+    );
+  }
 
   @Get()
   async list(@Req() request: RequestWithAccount): Promise<{ children: Child[] }> {
@@ -72,7 +94,9 @@ export class ChildrenController {
   ): Promise<{ child: Child }> {
     const { child } = validate(createChildRequestSchema, body);
     try {
-      return { child: await createChild(this.database.db, accountIdOf(request), child) };
+      const created = await createChild(this.database.db, accountIdOf(request), child);
+      await this.rebuildSoon();
+      return { child: created };
     } catch (error) {
       if (error instanceof TooManyChildren) {
         throw new ConflictException(`An account can have up to ${MAX_CHILDREN} children.`);
@@ -95,6 +119,7 @@ export class ChildrenController {
       validate(childInputSchema, body),
     );
     if (!child) throw new NotFoundException('No such child on your account');
+    await this.rebuildSoon();
     return { child };
   }
 

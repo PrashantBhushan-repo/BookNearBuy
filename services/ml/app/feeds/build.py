@@ -5,6 +5,7 @@ Lists (all limited to books that suit the age):
   rec:<build>:popular:<age>                 best books for the age, any language
   rec:<build>:interest:<interest>:<age>     best books matching one interest
   rec:<build>:lang:<language>:<age>         best books with an edition in one language
+  rec:<build>:profile:<hash>                R5: "Picked for <name>", one per declared profile
 A new build is written under a new id, then `rec:current` is switched to it in one step, so a
 reader never sees half a build. Old builds expire on their own.
 """
@@ -16,19 +17,28 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
+import psycopg
 
+from app.content.refresh import load_vectors
 from app.data.catalogue import database_url, load_catalogue
+from app.eval.profiles import Profile
+from app.feeds.profiles import DeclaredProfile, declared_profiles
 from app.feeds.signals import combined_reads
+from app.models import ranker
 from app.models.blend import popularity
+from app.models.hybrid import HybridParams, HybridRecommender, Mix, Ranker, Signals
 from app.models.interests import INTEREST_PATTERNS
 from app.models.profile_recommender import INTEREST_KEYS, Params, ProfileRecommender
-from app.models.store import load_params
+from app.models.store import R5Params, load_params, load_r5_params
 
 AGES = range(6, 15)
 LANGUAGES = ("en", "hi", "mr", "ur", "bn", "ta", "te", "kn", "ml", "gu", "pa", "sa")
 POPULAR_SIZE = 100
 SHELF_SIZE = 50
+PROFILE_SIZE = 40
+EMBEDDING_DIMENSIONS = 384
 KEEP_SECONDS = 26 * 3600
 CURRENT = "rec:current"
 
@@ -54,7 +64,23 @@ class BuildResult:
     seconds: float
 
 
-def build_lists(catalogue: pd.DataFrame, reads: pd.Series, params: Params) -> dict[str, list[str]]:
+@dataclass(frozen=True)
+class HybridInputs:
+    """What R5 needs beyond R2's inputs, all read before building (build_lists stays pure)."""
+
+    profiles: list[DeclaredProfile]
+    also_read: dict[str, list[tuple[str, int]]]
+    vectors: npt.NDArray[np.float32]
+    params: R5Params
+    learned: Ranker | None
+
+
+def build_lists(
+    catalogue: pd.DataFrame,
+    reads: pd.Series,
+    params: Params,
+    hybrid: HybridInputs | None = None,
+) -> dict[str, list[str]]:
     """Every list, by key without the build prefix. Pure: no database, no Redis."""
     indexed = catalogue.set_index("work_id")
     model = ProfileRecommender(indexed, popularity(indexed, reads, params.reads_weight), params)
@@ -74,7 +100,59 @@ def build_lists(catalogue: pd.DataFrame, reads: pd.Series, params: Params) -> di
         for language in LANGUAGES:
             in_language = [w for w in ranked if language in languages_of[w]]
             lists[f"lang:{language}:{age}"] = in_language[:SHELF_SIZE]
+    if hybrid is not None and hybrid.profiles:
+        lists.update(profile_lists(model, indexed, reads, hybrid))
     return {key: ids for key, ids in lists.items() if ids}
+
+
+def profile_lists(
+    base: ProfileRecommender, indexed: pd.DataFrame, reads: pd.Series, hybrid: HybridInputs
+) -> dict[str, list[str]]:
+    """One R5 list per declared profile, under the profile's hashed key."""
+    signals = Signals(base, indexed, reads, hybrid.also_read, hybrid.vectors)
+    shipped = hybrid.params
+    scorer: Ranker = (
+        hybrid.learned
+        if shipped.ranker == "ltr" and hybrid.learned is not None
+        else Mix(shipped.also_weight, shipped.content_weight)
+    )
+    model = HybridRecommender(
+        "r5",
+        signals,
+        scorer,
+        HybridParams(mmr_lambda=shipped.mmr_lambda, interest_boost=shipped.interest_boost),
+    )
+    return {
+        p.key: model.for_profile(Profile(p.age, p.languages, (), (), p.interests), PROFILE_SIZE)
+        for p in hybrid.profiles
+    }
+
+
+def load_also_read(url: str) -> dict[str, list[tuple[str, int]]]:
+    """The R4 lists from work_also_read, best first."""
+    with psycopg.connect(url) as conn, conn.cursor() as cur:
+        cur.execute(
+            "select work_id::text, other_id::text, together from work_also_read "
+            "order by work_id, rank"
+        )
+        rows = cur.fetchall()
+    lists: dict[str, list[tuple[str, int]]] = {}
+    for work, other, together in rows:
+        lists.setdefault(str(work), []).append((str(other), int(together)))
+    return lists
+
+
+def hybrid_inputs(url: str, catalogue: pd.DataFrame) -> HybridInputs:
+    ids = [str(w) for w in catalogue["work_id"]]
+    with psycopg.connect(url) as conn:
+        vectors = load_vectors(conn, ids, EMBEDDING_DIMENSIONS)
+    return HybridInputs(
+        profiles=declared_profiles(url),
+        also_read=load_also_read(url),
+        vectors=vectors,
+        params=load_r5_params(),
+        learned=ranker.load(),
+    )
 
 
 def store(redis: RedisLike, lists: dict[str, list[str]], meta: dict[str, str]) -> str:
@@ -104,11 +182,14 @@ def rebuild(
     db = url or database_url()
     catalogue = load(db)
     params = load_params()
-    lists = build_lists(catalogue, reads_of(db), params)
+    hybrid = hybrid_inputs(db, catalogue)
+    lists = build_lists(catalogue, reads_of(db), params, hybrid)
     meta = {
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "books": str(len(catalogue)),
         "params": str(params),
+        "r5": str(hybrid.params),
+        "profiles": str(len(hybrid.profiles)),
         "interests": ",".join(INTEREST_PATTERNS),
     }
     build = store(redis, lists, meta)

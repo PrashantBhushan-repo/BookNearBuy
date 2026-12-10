@@ -1,5 +1,5 @@
 import { DEFAULT_JOB_OPTIONS } from '@booknearbuy/server';
-import { NOTIFY_QUEUE } from '@booknearbuy/shared';
+import { NOTIFY_QUEUE, RECOMMENDATIONS_QUEUE } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { AccountController } from './account.controller.js';
@@ -11,7 +11,10 @@ import { RateLimiter } from './rate-limiter.js';
 
 @Module({
   imports: [
-    BullModule.registerQueue({ name: NOTIFY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS }),
+    BullModule.registerQueue(
+      { name: NOTIFY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
+      { name: RECOMMENDATIONS_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
+    ),
   ],
   controllers: [AuthController, ChildrenController, AccountController],
   providers: [AuthService, RateLimiter, SameSiteGuard, SessionGuard],

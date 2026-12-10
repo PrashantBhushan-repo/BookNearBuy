@@ -25,6 +25,7 @@ import type { StartedRedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/create-app.js';
+import { profileKey } from '../src/recommendations/profile-key.js';
 
 describe('recommendations from precomputed lists: /api/v1/recommendations', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -163,6 +164,36 @@ describe('recommendations from precomputed lists: /api/v1/recommendations', () =
       'Animal Three',
       'Animal Four',
     ]);
+  });
+
+  it('computes the same profile key as the ML service', () => {
+    // services/ml/tests/test_r5.py pins the same value.
+    const key = profileKey({
+      age: { from: 8, to: 9 },
+      languages: ['hi', 'en'],
+      interests: ['space', 'animals'],
+    });
+    expect(key).toBe('profile:05a2bb1f8e7a4fb4');
+  });
+
+  it('puts the list picked for this profile first, then the other shelves', async () => {
+    const key = profileKey({
+      age: { from: 7, to: 8 }, // Asha, born eight years ago
+      languages: ['en'],
+      interests: ['animals'],
+    });
+    await redis.rpush(`rec:b1:${key}`, ...['a2', 'p3', 'a3'].map((r) => ids[r] ?? ''));
+    const response = await get(`recommendations/children/${childId}`, session);
+
+    const { shelves } = childShelvesResponseSchema.parse(response.json());
+    expect(shelves[0]).toMatchObject({ key: 'picked', title: 'Picked for Asha' });
+    expect(shelves[0]?.books.map((b) => b.title)).toEqual([
+      'Animal Two',
+      'Popular Three',
+      'Animal Three',
+    ]);
+    // Shown once: the popular shelf no longer repeats Popular Three.
+    expect(shelves[1]?.books.map((b) => b.title)).not.toContain('Popular Three');
   });
 
   it('shows a child only to their own parent', async () => {

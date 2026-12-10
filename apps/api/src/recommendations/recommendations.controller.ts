@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { SessionGuard, type RequestWithAccount } from '../auth/guards.js';
 import { validate } from '../common/validate.js';
 import { DATABASE, REDIS } from '../infrastructure/infrastructure.module.js';
+import { profileKey, shelfAgeOf } from './profile-key.js';
 
 const SHELF = 12;
 const MAX_INTEREST_SHELVES = 4;
@@ -67,7 +68,8 @@ export class RecommendationsController {
 
   /**
    * Shelves for one of the signed-in parent's children, from the declared profile only (age,
-   * languages, interests, class). Each book appears on one shelf at most.
+   * languages, interests, class). Each book appears on one shelf at most. The first, "Picked for
+   * <name>", is R5's ranked list for this profile, when the ML service has built it.
    */
   @Get('children/:id')
   @UseGuards(SessionGuard)
@@ -83,7 +85,7 @@ export class RecommendationsController {
   }
 
   private async shelvesFor(child: Child): Promise<ChildShelvesResponse> {
-    const age = Math.round((child.age.from + child.age.to) / 2);
+    const age = shelfAgeOf(child);
     const languages = new Set([...child.languages, 'und']);
     const used = new Set<string>();
     const shelves: Shelf[] = [];
@@ -93,6 +95,14 @@ export class RecommendationsController {
       fresh.forEach((book) => used.add(book.id));
       if (fresh.length >= 3) shelves.push({ key, title, why, books: fresh });
     };
+
+    const picked = await this.readList(profileKey(child), 40);
+    add(
+      'picked',
+      `Picked for ${child.nickname}`,
+      `For this age, in the languages you chose first, ranked by how often books are read and what readers of similar books enjoyed. The interests you ticked have their own shelves below. Nothing ${child.nickname} opens changes it.`,
+      await summariesByIds(this.database.db, picked.ids),
+    );
 
     const popular = await this.readList(`popular:${age}`, 60);
     const builtAt = popular.builtAt;

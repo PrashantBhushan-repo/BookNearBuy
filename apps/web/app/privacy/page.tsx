@@ -45,8 +45,10 @@ export default function PrivacyPage() {
             <li>The date you agreed, and the wording you agreed to.</li>
           </ul>
           <p>
-            We use this only to choose books for their age and languages. We do not record what a
-            child searches, opens or clicks.
+            We use this only to choose books for their age, languages and interests. To rank
+            &ldquo;Picked for&rdquo; lists, our book service reads the age, languages and interests
+            only (never the name), and children with the same answers share one list. We do not
+            record what a child searches, opens or clicks.
           </p>
         </section>
         <section>
