@@ -11,6 +11,7 @@
     "data:build": "uv run python -m app.data.build",
     "eval": "uv run python -m app.eval.run",
     "eval:r3": "uv run --group embed python -m app.eval.tune_r3",
-    "eval:r4": "uv run --group eval python -m app.eval.tune_r4"
+    "eval:r4": "uv run --group eval python -m app.eval.tune_r4",
+    "eval:r5": "uv run python -m app.eval.tune_r5"
   }
 }

@@ -717,3 +717,50 @@ public ones.
    test ALS again?
 3. How does the `relatedBooks` query keep a book that is in both lists only once, and why is
    a child's own reading history never part of R4?
+
+## Stage R5: hybrid ranking and variety (2026-12-11)
+
+**What it is.** A two-stage recommender, the shape most large systems use. Stage one gathers a
+few hundred *candidates* cheaply from every method we have (popularity, interests, languages,
+"read together", "more like this"). Stage two *ranks* them with a learned model. A last step
+re-orders for *variety*. The result is "Picked for <name>", the first shelf on a child's page.
+
+**Concepts and decisions**
+- **Learning to rank (LambdaRank).** Instead of predicting "will they read it" for each book
+  alone, the model sees one group per reader and learns to put books they read above books they
+  did not. LambdaRank weighs each swap by how much it would change NDCG, so it optimises the
+  metric we report. LightGBM builds it from small decision trees.
+- **Three-way split of readers.** Fit readers train the model, tune readers choose its settings
+  and the decision, test readers are used once at the end. Choosing on test would make the test
+  score optimistic.
+- **Find the fair baseline.** R2's own score looked worse than it is offline: it applied the
+  author cap before removing already-read books. The fair comparison is R2's order on the same
+  candidates. Without spotting that, R5 would have looked 37% better instead of 14%.
+- **A model only learns what its data shows.** The training readers are adults reading English,
+  so language never varied and the model gave it zero weight; a Hindi-only child got no Hindi
+  books. What a parent explicitly asked for (languages) is applied as a rule after the model.
+  Always look at real output for people unlike the training data.
+- **MMR (maximal marginal relevance).** Pick books one at a time by
+  `lambda x relevance - (1 - lambda) x similarity to the closest book already picked`.
+  lambda 0.9 cost 3% NDCG and made lists clearly more varied.
+- **Centring embeddings.** e5 vectors share a large common direction: any two books scored
+  about 0.84. Subtracting the average vector first makes unrelated books score near 0, which is
+  what a similarity penalty needs.
+- **Privacy by design.** Lists are keyed by a hash of the declared profile, not a child id, and
+  computed only from what a parent declared. The "session" source in the original plan was
+  dropped as behavioural monitoring of children (DPDP s.9(3)).
+- **Same key in two languages.** Python and TypeScript must agree on the age (JavaScript's
+  `Math.round(8.5)` is 9, Python's `round(8.5)` is 8) and the key; both tests pin one value.
+
+**Trade-offs**
+- The ranker leans on reading counts (41% of its gain), which favour famous English books.
+- Interests are not boosted in "Picked for"; offline data cannot show whether that is right,
+  and the interest shelves cover them.
+- A model file is committed and must be retrained (`eval:r5`) when features change.
+
+**Questions you should be able to answer**
+1. Why does a two-stage recommender gather candidates first and rank second, and why is the
+   ranker trained on groups (one per reader) rather than on single books?
+2. Why did the first R5 list give a Hindi-reading child no Hindi books, and why is the fix a
+   rule rather than more training?
+3. What does the MMR lambda trade, and why did the embeddings need centring before it worked?

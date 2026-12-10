@@ -1,8 +1,8 @@
 # BookNearBuy: status
 
 ## Current stage
-**R4 (collaborative filtering): built 2026-12-10** on `feature/r4-collaborative`.
-F1 to F5, R1 to R3 and feature A (book review tool) are done and merged into `main`.
+**R5 (hybrid ranking and variety): built 2026-12-11** on `feature/r5-hybrid-ranking`.
+F1 to F5, R1 to R4 and feature A (book review tool) are done and merged into `main`.
 
 Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
 CI is green.
@@ -15,7 +15,7 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 | `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. **Book review** at `/admin/review` for editors: a queue of books to check (teen-only and rule-guessed ages first), approve, change the reading age, hide with a reason, show again, find by title. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week", **"Readers who liked this also read"** (R4: our own anonymous "opened together" counts first, then books the same public goodbooks-10k readers also read) and **"More like this"** (R3, books about similar things, in any language). Home shelves, book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
 | `apps/api` | NestJS + Fastify. Recommendations from Redis: `GET /recommendations/popular?age=`, `GET /recommendations/children/:id` (own child only, shelves from the declared profile). Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. `GET /books/:slug/similar` ("more like this", precomputed, overlapping ages, hidden books left out). Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Book review (an editor's session or the admin token): `GET /admin/review/books?view=queue|reviewed|hidden&q=`, `GET/POST /admin/review/books/:id` (approve, set-age, hide, unhide; audit trail; queues one recommendation rebuild). Admin (bearer `ADMIN_API_TOKEN`): `PUT /admin/editors` (make an account an editor or take it back), start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
 | `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Queue `recommendations`: asks the ML service to rebuild the lists at start-up and every hour, and to refresh book embeddings and "more like this" lists at start-up and every `CONTENT_REFRESH_HOURS` (24). Heartbeat on `system` |
-| `services/ml` | FastAPI: `GET /health`, `POST /feeds/rebuild` (recomputes every recommendation list into Redis, about 2 s; called by the worker). `POST /content/refresh` (R3: embeds new or changed books with multilingual-e5-small into pgvector and rewrites "more like this"; first run about 3.5 min for 6,546 books, then about 6 s); since R4 the same call also rewrites "readers also read" (`work_also_read`, 46,200 rows for 1,155 books, about 12 s in all). Run it with `pnpm --filter @booknearbuy/ml dev`, which installs the optional `embed` group (PyTorch CPU). `pnpm --filter @booknearbuy/ml eval:r3` writes `reports/r3-content.md`; `eval:r4` (installs the optional `eval` group with `implicit`, about 3 hours for the ALS grid) writes `reports/r4-collaborative.md`. Offline work: `pnpm ml:data` builds the R1 dataset (our catalogue + goodbooks-10k), `pnpm ml:eval` scores recommenders and writes `services/ml/reports/r1-baselines.md`; `uv run python -m app.eval.tune_r2` tunes R2 and writes `services/ml/models/r2-params.json` and `reports/r2-popularity.md` |
+| `services/ml` | FastAPI: `GET /health`, `POST /feeds/rebuild` (recomputes every recommendation list into Redis, about 4 s; called by the worker hourly and about 10 s after a parent saves a child). Since R5 it also writes one **"Picked for <name>"** list per distinct declared profile (age, languages, interests), under `rec:<build>:profile:<hash of the profile>`, never a child id: candidates from R2, R3 and R4, ranked by a LightGBM LambdaRank model (`models/r5-ranker.txt`), the child's languages first, then a variety re-rank (MMR). `POST /content/refresh` (R3: embeds new or changed books with multilingual-e5-small into pgvector and rewrites "more like this"; first run about 3.5 min for 6,546 books, then about 6 s); since R4 the same call also rewrites "readers also read" (`work_also_read`, 46,200 rows for 1,155 books, about 12 s in all). Run it with `pnpm --filter @booknearbuy/ml dev`, which installs the optional `embed` group (PyTorch CPU). `pnpm --filter @booknearbuy/ml eval:r3` writes `reports/r3-content.md`; `eval:r4` (installs the optional `eval` group with `implicit`, about 3 hours for the ALS grid) writes `reports/r4-collaborative.md`; `eval:r5` (about 15 min) retrains the ranker and writes `models/r5-params.json`, `models/r5-ranker.txt` and `reports/r5-hybrid.md`. Offline work: `pnpm ml:data` builds the R1 dataset (our catalogue + goodbooks-10k), `pnpm ml:eval` scores recommenders and writes `services/ml/reports/r1-baselines.md`; `uv run python -m app.eval.tune_r2` tunes R2 and writes `services/ml/models/r2-params.json` and `reports/r2-popularity.md` |
 | `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
 | `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, search, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
@@ -78,6 +78,15 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm db:studio` | Browse the database |
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-11 (R5)
+- Python 31 tests (9 new), API 70 (3 new: the first shelf, the profile key matches Python's, one
+  rebuild queued per burst of child saves), worker 35, server 66, shared 14, web 12. Lint,
+  type-check clean. Playwright 77 pass, 5 skipped.
+- Offline (test split, home page, NDCG@10): R2's order 0.160, LightGBM 0.182, shipped with
+  variety 0.177; author variety 0.84 to 0.90; 0 age violations.
+- Live: a child profile added in the database got a 40-book list under the key the API computes;
+  rebuild 3.8 s. Hindi-only profile, age 9: 31 of 40 books in Hindi (0 before the language rule).
 
 ## Verified on 2026-12-10 (R4)
 - Python 22 tests (4 new: pair counts, list rules, catalogue filter, refresh into PostgreSQL),
@@ -199,6 +208,12 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
   Interest shelves by meaning were measured and not shipped (wrong books on shelves; see
   `services/ml/reports/r3-content.md`). Offline, content similarity cannot be shown to help: the
   test readers are adults reading famous books.
+- R5: the ranker learned from adult goodbooks readers, so it leans on how often a book is read
+  (41% of its gain). Declared languages are a rule on top; ticked interests are not boosted in
+  "Picked for" (every boost tried cost 12% or more offline) and keep their own shelves.
+  Books with no recorded language (96) can rank high for any child (Born at Midnight, a teen
+  novel with a rule-guessed age, near the top of a Hindi list). Bilingual children get mostly
+  English in "Picked for"; their language has its own shelf.
 - R4: "readers also read" covers only the 1,155 books found in goodbooks-10k; the others show
   only our own pairs (few so far) and "More like this". Lists lean towards very popular books
   (Harry Potter, The Hunger Games). "Ages overlap" lets a 12-to-14 book follow an 8-to-12 one.

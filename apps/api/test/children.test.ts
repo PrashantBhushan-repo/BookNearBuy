@@ -21,6 +21,7 @@ import {
   accountExportSchema,
   childListResponseSchema,
   NOTIFY_QUEUE,
+  RECOMMENDATIONS_QUEUE,
   SESSION_COOKIE,
 } from '@booknearbuy/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -150,6 +151,15 @@ describe('child profiles and data rights: /api/v1/children, /api/v1/account', ()
     });
     expect(response.statusCode).toBe(200);
     expect(response.json().child).toMatchObject({ schoolClass: 4, age: { from: 9, to: 10 } });
+  });
+
+  it('queues one rebuild of the lists, so a new profile soon gets its own', async () => {
+    // Adding and then updating Asha above: still a single waiting rebuild.
+    const queue = new Queue(RECOMMENDATIONS_QUEUE, {
+      connection: { url: redis.getConnectionUrl() },
+    });
+    expect(await queue.getDelayedCount()).toBe(1);
+    await queue.close();
   });
 
   it('hides a child from every other family: 404, as if it did not exist', async () => {

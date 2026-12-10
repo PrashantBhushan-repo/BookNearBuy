@@ -90,7 +90,7 @@ PostgreSQL for nearly all data.
 - [x] A Book review tool for editors (done 2026-12-07)
 - [x] R3 Content-based (embeddings) (done 2026-12-07)
 - [x] R4 Collaborative filtering (built 2026-12-10)
-- [ ] R5 Hybrid ranking and diversity
+- [x] R5 Hybrid ranking and diversity (built 2026-12-11)
 - [ ] R6 Feed serving and home page
 - [ ] R7 Experiments and monitoring
 - [ ] N1 Provider directory and PostGIS
