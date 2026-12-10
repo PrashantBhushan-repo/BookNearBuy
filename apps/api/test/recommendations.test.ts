@@ -18,7 +18,11 @@ import {
   TEST_ADMIN_TOKEN,
   TEST_STORAGE_ENV,
 } from '@booknearbuy/server/testing';
-import { childShelvesResponseSchema, SESSION_COOKIE } from '@booknearbuy/shared';
+import {
+  childShelvesResponseSchema,
+  homeFeedResponseSchema,
+  SESSION_COOKIE,
+} from '@booknearbuy/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import type { StartedRedisContainer } from '@testcontainers/redis';
@@ -194,6 +198,39 @@ describe('recommendations from precomputed lists: /api/v1/recommendations', () =
     ]);
     // Shown once: the popular shelf no longer repeats Popular Three.
     expect(shelves[1]?.books.map((b) => b.title)).not.toContain('Popular Three');
+  });
+
+  it('gives visitors shelves for an age, in one request, with timings', async () => {
+    const response = await get('recommendations/home');
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['server-timing']).toMatch(/^redis;dur=[\d.]+, db;dur=[\d.]+$/);
+    const feed = homeFeedResponseSchema.parse(response.json());
+    expect(feed.children).toEqual([]);
+    expect(feed.selected).toEqual({ kind: 'age', age: 8 });
+    expect(feed.builtAt).toBe('2026-12-07T10:00:00Z');
+    // Every language for visitors; the animal book on the first shelf is not repeated.
+    expect(feed.shelves.map((s) => s.title)).toEqual(['Popular for age 8', 'Animals and nature']);
+    expect(feed.shelves[0]?.books.map((b) => b.title)).toContain('Hindi One');
+    expect((await get('recommendations/home?age=3')).statusCode).toBe(400);
+  });
+
+  it('opens a parent’s home page on their child, and lets them browse an age', async () => {
+    const mine = homeFeedResponseSchema.parse((await get('recommendations/home', session)).json());
+    expect(mine.children).toEqual([{ id: childId, nickname: 'Asha' }]);
+    expect(mine.selected).toMatchObject({ kind: 'child', childId, nickname: 'Asha', age: 8 });
+    expect(mine.shelves[0]?.title).toBe('Picked for Asha');
+
+    const browsing = homeFeedResponseSchema.parse(
+      (await get('recommendations/home?age=8', session)).json(),
+    );
+    expect(browsing.selected).toEqual({ kind: 'age', age: 8 });
+    expect(browsing.children).toHaveLength(1); // still offered, to switch back
+  });
+
+  it('never shows another family’s child on the home page', async () => {
+    const response = await get(`recommendations/home?child=${childId}`, otherSession);
+    expect(response.statusCode).toBe(404);
   });
 
   it('shows a child only to their own parent', async () => {

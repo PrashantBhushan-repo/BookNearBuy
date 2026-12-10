@@ -10,6 +10,7 @@ export * from './components/dialog';
 export * from './components/field';
 export * from './components/link';
 export * from './components/menu';
+export * from './components/nav-tabs';
 export * from './components/motion-provider';
 export * from './components/provider-card';
 export * from './components/search-field';

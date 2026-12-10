@@ -6,6 +6,7 @@ import { BookCover, COVER_PALETTES, typographicCoverStyle } from '../src/compone
 import { BookShelf, ShelfBook } from '../src/components/book-shelf';
 import { Button } from '../src/components/button';
 import { CheckboxField, TextField } from '../src/components/field';
+import { NavTabs } from '../src/components/nav-tabs';
 import { SearchField } from '../src/components/search-field';
 import { FreshnessTag, PriceTag } from '../src/components/tags';
 import { ThemeToggle } from '../src/components/theme-toggle';
@@ -226,5 +227,24 @@ describe('CheckboxField', () => {
 
     await user.click(screen.getByText('I am 18 or over'));
     expect(box).toBeChecked();
+  });
+});
+
+describe('NavTabs', () => {
+  it('is a labelled list of links with the current one marked', () => {
+    render(
+      <NavTabs
+        label="Age"
+        tabs={[
+          { href: '/?age=7', label: '7', current: false },
+          { href: '/?age=8', label: '8', current: true },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('navigation', { name: 'Age' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '8' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: '7' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: '7' })).toHaveAttribute('href', '/?age=7');
   });
 });

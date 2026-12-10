@@ -1,0 +1,99 @@
+import { listBooks, trendingBooks, type Database } from '@booknearbuy/server';
+import { INTEREST_NAMES, languageName, type Child } from '@booknearbuy/shared';
+import type { ShelfPlan } from './feed.service.js';
+import { profileKey, shelfAgeOf } from './profile-key.js';
+
+type Db = Database['db'];
+
+const MAX_INTEREST_SHELVES = 4;
+/** Interests shown to visitors who have not told us any: varied, and well stocked at every age. */
+const BROWSE_INTERESTS = ['adventure', 'funny', 'animals', 'mystery'] as const;
+
+/** School class for an age: class 1 is about age 6 (as in readingAgeOf), within classes 1 to 9. */
+export function classForAge(age: number): number {
+  return Math.min(9, Math.max(1, age - 5));
+}
+
+/** A child's shelves, from the profile the parent declared (R2 to R5). */
+export function childPlans(db: Db, child: Child): ShelfPlan[] {
+  const age = shelfAgeOf(child);
+  const languages = new Set([...child.languages, 'und']);
+  const plans: ShelfPlan[] = [
+    {
+      key: 'picked',
+      title: `Picked for ${child.nickname}`,
+      why: `For this age, in the languages you chose first, ranked by how often books are read and what readers of similar books enjoyed. The interests you ticked have their own shelves below. Nothing ${child.nickname} opens changes it.`,
+      list: { key: profileKey(child), size: 40 },
+    },
+    {
+      key: 'popular',
+      title: `Popular for age ${age}`,
+      why: 'The most-read books for this age, in the languages you chose.',
+      list: { key: `popular:${age}`, size: 60 },
+      fallback: () => listBooks(db, { age, limit: 40 }),
+      keep: (book) => languages.has(book.language),
+    },
+    ...child.interests.slice(0, MAX_INTEREST_SHELVES).map((interest) => ({
+      key: `interest:${interest}`,
+      title: INTEREST_NAMES[interest],
+      why: `Because you said ${child.nickname} enjoys these.`,
+      list: { key: `interest:${interest}:${age}`, size: 30 },
+    })),
+    ...child.languages
+      .filter((language) => language !== 'en')
+      .map((language) => ({
+        key: `lang:${language}`,
+        title: `In ${languageName(language)}`,
+        why: `Books for this age with an edition in ${languageName(language)}.`,
+        list: { key: `lang:${language}:${age}`, size: 30 },
+      })),
+  ];
+  if (child.schoolClass) {
+    const schoolClass = child.schoolClass;
+    plans.push({
+      key: 'class',
+      title: `Class ${schoolClass} textbooks`,
+      why: 'This year’s NCERT books, in the first language you chose.',
+      load: () => listBooks(db, { schoolClass, language: child.languages[0], limit: 12 }),
+    });
+  }
+  return plans;
+}
+
+/** Shelves for an age, for anyone: nothing about the visitor is used or kept. */
+export function agePlans(db: Db, age: number): ShelfPlan[] {
+  const schoolClass = classForAge(age);
+  return [
+    {
+      key: 'popular',
+      title: `Popular for age ${age}`,
+      why: `The books readers of ${age} log most often, in every language we have.`,
+      list: { key: `popular:${age}`, size: 40 },
+      fallback: () => listBooks(db, { age, limit: 40 }),
+    },
+    {
+      key: 'trending',
+      title: 'Most opened this week',
+      why: 'Counted anonymously across every family on BookNearBuy. We do not track who opened what.',
+      load: () => trendingBooks(db, { age, days: 7, limit: 12 }),
+    },
+    ...BROWSE_INTERESTS.map((interest) => ({
+      key: `interest:${interest}`,
+      title: INTEREST_NAMES[interest],
+      why: `Books for age ${age} that families pick for this.`,
+      list: { key: `interest:${interest}:${age}`, size: 30 },
+    })),
+    {
+      key: 'lang:hi',
+      title: 'In Hindi',
+      why: `हिंदी में किताबें: books for age ${age} with a Hindi edition.`,
+      list: { key: `lang:hi:${age}`, size: 30 },
+    },
+    {
+      key: 'class',
+      title: `Class ${schoolClass} textbooks`,
+      why: `NCERT books for Class ${schoolClass}, the usual class at age ${age}, in English.`,
+      load: () => listBooks(db, { schoolClass, language: 'en', limit: 12 }),
+    },
+  ];
+}

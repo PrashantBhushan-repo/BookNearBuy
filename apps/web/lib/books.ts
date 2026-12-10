@@ -6,12 +6,10 @@
 import 'server-only';
 import {
   bookDetailSchema,
-  bookListResponseSchema,
   relatedBooksResponseSchema,
   languageName,
   searchResponseSchema,
   type BookDetail,
-  type BookListQuery,
   type BookSummary,
   type Cover,
   type SearchResponse,
@@ -41,17 +39,6 @@ async function fetchJson<T>(
     console.warn(`Catalogue API unavailable for ${path}: ${(error as Error).message}`);
     return null;
   }
-}
-
-export async function listShelfBooks(
-  query: Partial<Omit<BookListQuery, 'limit'>> & { limit?: number },
-): Promise<BookSummary[] | null> {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) params.set(key, String(value));
-  }
-  const result = await fetchJson(`/books?${params}`, bookListResponseSchema);
-  return result?.books ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------

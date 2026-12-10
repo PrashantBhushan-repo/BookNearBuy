@@ -1,10 +1,20 @@
-import { BookShelf, FreshnessTag, SearchField, ShelfBook, cn } from '@booknearbuy/ui';
+import type { HomeFeedResponse } from '@booknearbuy/shared';
+import {
+  BookShelf,
+  FreshnessTag,
+  NavTabs,
+  SearchField,
+  ShelfBook,
+  cn,
+  formatAge,
+} from '@booknearbuy/ui';
 import Link from 'next/link';
 import { SampleNote } from '../components/sample-note';
 import { SAMPLE_AREA, type SampleWork } from '../fixtures/sample-data';
-import { bookAgeLabel, listShelfBooks, trendingBooks } from '../lib/books';
+import { bookAgeLabel } from '../lib/books';
 import { availabilityLine, getWork, offersFor, workLang } from '../lib/catalogue';
 import { CONTAINER } from '../lib/layout';
+import { getHomeFeed } from '../lib/session';
 
 // Freshness is shown relative to the time of the request.
 export const dynamic = 'force-dynamic';
@@ -13,43 +23,13 @@ function byIds(ids: string[]): SampleWork[] {
   return ids.flatMap((id) => getWork(id) ?? []);
 }
 
-/**
- * Shelves from the real catalogue. They are the same for everyone for now: picks for each
- * child come with the recommendation stages. Each line says plainly what the shelf is.
- */
-const LIVE_SHELVES: { title: string; why: string; query: Parameters<typeof listShelfBooks>[0] }[] =
-  [
-    {
-      title: 'Stories for ages 7 to 9',
-      why: 'The children’s novels readers log most often, for a child who reads on their own.',
-      query: { age: 8, kind: 'fiction', hasCover: true, limit: 12 },
-    },
-    {
-      title: 'Picture books for ages 6 and 7',
-      why: 'Big pictures and few words, to read together or alone.',
-      query: { kind: 'picture-book', hasCover: true, limit: 12 },
-    },
-    {
-      title: 'For readers aged 12 to 14',
-      why: 'Longer novels for confident readers.',
-      query: { age: 13, kind: 'fiction', hasCover: true, limit: 12 },
-    },
-    {
-      title: 'True stories and how things work',
-      why: 'Non-fiction for curious 10 year olds: animals, space, history and people.',
-      query: { age: 10, kind: 'non-fiction', hasCover: true, limit: 12 },
-    },
-    {
-      title: 'Books in Hindi',
-      why: 'हिंदी में कहानियाँ और किताबें, for every age from 6 to 14.',
-      query: { language: 'hi', limit: 12 },
-    },
-    {
-      title: 'NCERT textbooks for Class 6',
-      why: 'This year’s textbooks, in English. Other languages are on each book’s page.',
-      query: { schoolClass: 6, language: 'en', limit: 12 },
-    },
-  ];
+const AGES = [6, 7, 8, 9, 10, 11, 12, 13, 14];
+
+/** "?age=9" as a number from 6 to 14, or undefined for anything else. */
+function ageParam(value: string | string[] | undefined): number | undefined {
+  const age = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isInteger(age) && age >= 6 && age <= 14 ? age : undefined;
+}
 
 const SAMPLE_SHELVES = [
   {
@@ -94,23 +74,14 @@ const SAMPLE_SHELVES = [
   },
 ];
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<'/'>) {
   const now = new Date();
-  const live = await Promise.all(
-    LIVE_SHELVES.map(async (shelf) => ({ ...shelf, books: await listShelfBooks(shelf.query) })),
-  );
-  const trending = await trendingBooks({ days: 7, limit: 12 });
-  // A shelf of the week appears only once enough families have opened books.
-  if (trending.length >= 4) {
-    live.unshift({
-      title: 'Most opened this week',
-      why: 'Counted anonymously across every family on BookNearBuy. We do not track who opened what.',
-      query: {},
-      books: trending,
-    });
-  }
-  // If the API is down or the catalogue is empty, show the sample shelves instead.
-  const liveShelves = live.filter((shelf) => (shelf.books?.length ?? 0) > 0);
+  const params = await searchParams;
+  const age = ageParam(params.age);
+  const child = typeof params.child === 'string' ? params.child : undefined;
+  // One request for every shelf (R6). A child id that is not this parent's falls back to the
+  // default view rather than an error page.
+  const feed = (await getHomeFeed({ age, child })) ?? (child ? await getHomeFeed({}) : null);
   // The nearest copy of each book, one line per book.
   const nearby = [
     'harry-potter-philosophers-stone',
@@ -209,15 +180,12 @@ export default async function HomePage() {
       </section>
 
       <div className={cn(CONTAINER, 'flex flex-col gap-14')}>
-        {liveShelves.length > 0 ? (
+        {feed && feed.shelves.length > 0 ? (
           <>
-            <p className="max-w-2xl text-sm text-ink-soft">
-              Real books from our catalogue of children’s books. These shelves are the same for
-              everyone for now; picks for your child come in the next part of the build.
-            </p>
-            {liveShelves.map((shelf) => (
-              <BookShelf key={shelf.title} title={shelf.title} why={shelf.why}>
-                {(shelf.books ?? []).map((book) => (
+            <FeedHeader feed={feed} now={now} />
+            {feed.shelves.map((shelf) => (
+              <BookShelf key={shelf.key} title={shelf.title} why={shelf.why}>
+                {shelf.books.map((book) => (
                   <ShelfBook
                     key={book.id}
                     href={`/books/${book.slug}`}
@@ -236,6 +204,80 @@ export default async function HomePage() {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Whose shelves these are, how to switch, and how fresh the lists are. Parents switch between
+ * their children or browse an age; visitors pick an age. Every choice is a link, so nothing
+ * about a visitor is stored.
+ */
+function FeedHeader({ feed, now }: { feed: HomeFeedResponse; now: Date }) {
+  const { selected, children } = feed;
+  const shownAge = selected.age;
+  return (
+    <header className="flex flex-col gap-4">
+      <div>
+        <h2 className="font-display text-xl tracking-tight text-ink">
+          {selected.kind === 'child'
+            ? `Books for ${selected.nickname}`
+            : `Books for age ${shownAge}`}
+        </h2>
+        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
+          {selected.kind === 'child' ? (
+            <>
+              Chosen from the age, languages and interests you gave us.{' '}
+              <Link
+                href={`/account/children/${selected.childId}/edit`}
+                className="text-accent-ink underline underline-offset-4"
+              >
+                Edit {selected.nickname}&rsquo;s profile
+              </Link>
+            </>
+          ) : children.length > 0 ? (
+            'Browsing another age. Your children’s shelves are one tab away.'
+          ) : (
+            <>
+              Pick an age; nothing about you is saved.{' '}
+              <Link href="/signup" className="text-accent-ink underline underline-offset-4">
+                Add your child
+              </Link>{' '}
+              for shelves in their languages and interests.
+            </>
+          )}{' '}
+          {feed.builtAt
+            ? `Lists updated ${formatAge(new Date(feed.builtAt), now)}.`
+            : 'Our picks could not be loaded just now, so these follow the catalogue’s own order.'}
+        </p>
+      </div>
+      {children.length > 0 && (
+        <NavTabs
+          label="Whose books"
+          tabs={[
+            ...children.map((c) => ({
+              href: `/?child=${c.id}`,
+              label: c.nickname,
+              current: selected.kind === 'child' && selected.childId === c.id,
+            })),
+            {
+              href: `/?age=${shownAge}`,
+              label: 'Browse by age',
+              current: selected.kind === 'age',
+            },
+          ]}
+        />
+      )}
+      {selected.kind === 'age' && (
+        <NavTabs
+          label="Age"
+          tabs={AGES.map((a) => ({
+            href: `/?age=${a}`,
+            label: a === 6 ? 'Age 6' : String(a),
+            current: a === shownAge,
+          }))}
+        />
+      )}
+    </header>
   );
 }
 

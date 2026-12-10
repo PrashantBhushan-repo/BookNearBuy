@@ -161,6 +161,20 @@ test('a book on the first home shelf opens its page', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Where to get it' })).toBeVisible();
 });
 
+test('a visitor picks an age and the shelves follow it', async ({ page }) => {
+  await page.goto('/');
+  const ages = page.getByRole('navigation', { name: 'Age' });
+  test.skip(!(await ages.isVisible()), 'Needs the API: the sample shelves have no ages');
+  await expect(ages.getByRole('link', { name: '8' })).toHaveAttribute('aria-current', 'page');
+
+  await ages.getByRole('link', { name: '12' }).click();
+
+  await expect(page).toHaveURL(/[?&]age=12/);
+  await expect(page.getByRole('heading', { name: 'Books for age 12' })).toBeVisible();
+  await expect(ages.getByRole('link', { name: '12' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Popular for age 12' })).toBeVisible();
+});
+
 const MAILPIT = 'http://127.0.0.1:8025';
 
 /** The newest email Mailpit caught for an address, or null. */
@@ -259,6 +273,14 @@ test('a parent adds a child, sees their shelves, downloads the data and deletes 
     path: 'e2e/screenshots/desktop-light-child-shelves.png',
     fullPage: true,
   });
+
+  // The home page now opens on Asha's shelves, with a tab to browse other ages.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Books for Asha' })).toBeVisible();
+  const whose = page.getByRole('navigation', { name: 'Whose books' });
+  await expect(whose.getByRole('link', { name: 'Asha' })).toHaveAttribute('aria-current', 'page');
+  await whose.getByRole('link', { name: 'Browse by age' }).click();
+  await expect(page.getByRole('heading', { name: 'Books for age 8' })).toBeVisible();
 
   // The download is a JSON file with the child and the consent in it.
   await page.goto('/account');
