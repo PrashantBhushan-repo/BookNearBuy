@@ -61,3 +61,12 @@ flowchart LR
   q --> worker[PlacesImporter] --> pg[(providers, pincodes)]
   browser([Browser: PIN or rounded point]) --> web[/places] --> api[GET /providers/near] --> pg
 ```
+
+## Offers and the portal (N2)
+- **One write path.** Every offer reaches PostgreSQL through `upsertOffers` / `updateOffer`
+  (`packages/server/src/offers`). The portal calls them directly (one small write, a person
+  waiting); CSV, webhooks and syncs (N3 to N5) will call them from BullMQ workers.
+- **Membership decides access.** `provider_members` links accounts to places, created only when
+  an editor approves a `provider_claims` row. Portal routes check membership on every request.
+- **Freshness is data.** `source_updated_at` (last real change) and `last_verified_at` (last
+  confirmation) on every offer; the compare page (N6) will show them and mark old ones.

@@ -11,6 +11,7 @@ import { ExperimentsModule } from './experiments/experiments.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InfrastructureModule } from './infrastructure/infrastructure.module.js';
 import { MetricsModule } from './metrics/metrics.module.js';
+import { PortalModule } from './portal/portal.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RecommendationsModule } from './recommendations/recommendations.module.js';
 import { SearchModule } from './search/search.module.js';
@@ -37,6 +38,7 @@ export class AppModule {
         ExperimentsModule,
         RecommendationsModule,
         ProvidersModule,
+        PortalModule,
       ],
     };
   }

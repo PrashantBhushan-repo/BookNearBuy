@@ -424,3 +424,15 @@ test('an editor opens book review; a parent cannot', async ({ page }, info) => {
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(scan.violations.map((v) => v.id)).toEqual([]);
 });
+
+test('a new account opens the shop portal; only editors see place claims', async ({
+  page,
+}, info) => {
+  await signUpAndConfirm(page, info);
+  await page.goto('/provider');
+  await expect(page.getByRole('heading', { name: 'Find your place' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My place is not listed' })).toBeVisible();
+
+  await page.goto('/admin/claims');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Place claims are for editors');
+});

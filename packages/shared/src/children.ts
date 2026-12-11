@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { claimSchema } from './offers.js';
 import { accountSchema } from './auth.js';
 import { READER_AGE_MAX, READER_AGE_MIN } from './catalog.js';
 
@@ -155,5 +156,8 @@ export const accountExportSchema = z.object({
     }),
   ),
   activeSessions: z.number().int(),
+  /** Places this account manages in the shop and library portal, and its requests to (N2). */
+  managedPlaces: z.array(z.object({ name: z.string(), role: z.string() })).default([]),
+  placeClaims: z.array(claimSchema).default([]),
 });
 export type AccountExport = z.infer<typeof accountExportSchema>;

@@ -86,6 +86,17 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
+          <h2>If you run a shop or library</h2>
+          <p>
+            When you ask to manage a place we keep your request: the place, your role there and, for
+            a new place, the address, PIN code, phone number and website you give us. We check it by
+            calling the place, then keep a record of who approved it and when. The place&rsquo;s
+            details, books and prices are shown to everyone; your own name and email are not. Your
+            requests and places are in your data download, and deleting your account removes them
+            (the place itself stays listed).
+          </p>
+        </section>
+        <section>
           <h2>What we never do</h2>
           <ul>
             <li>Sell or share your data with advertisers.</li>

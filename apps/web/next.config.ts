@@ -35,6 +35,9 @@ const nextConfig: NextConfig = {
         source: '/api/v1/admin/review/:path*',
         destination: `${api}/api/v1/admin/review/:path*`,
       },
+      // The shop and library portal, and editors' decisions on who may run a place (N2).
+      { source: '/api/v1/portal/:path*', destination: `${api}/api/v1/portal/:path*` },
+      { source: '/api/v1/admin/claims/:path*', destination: `${api}/api/v1/admin/claims/:path*` },
     ];
   },
 };

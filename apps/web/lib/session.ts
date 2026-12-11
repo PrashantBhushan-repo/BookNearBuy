@@ -4,6 +4,13 @@ import {
   childShelvesResponseSchema,
   childSchema,
   experimentResultsResponseSchema,
+  adminClaimSchema,
+  offerListResponseSchema,
+  portalResponseSchema,
+  type AdminClaim,
+  type ClaimStatus,
+  type OfferListResponse,
+  type PortalResponse,
   homeFeedResponseSchema,
   meResponseSchema,
   reviewListResponseSchema,
@@ -17,6 +24,7 @@ import {
   type ReviewView,
 } from '@booknearbuy/shared';
 import { cookies, headers } from 'next/headers';
+import { z } from 'zod';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
@@ -126,4 +134,51 @@ export async function getHomeFeed(query: {
   } catch {
     return null;
   }
+}
+
+/** The places a signed-in account manages and its claims (N2); null when not signed in. */
+export function getPortal(): Promise<PortalResponse | null> {
+  return getWithSession('portal', (data) => portalResponseSchema.parse(data));
+}
+
+/** One managed place's offers; null when the account does not manage it. */
+export function getPlaceOffers(
+  providerId: string,
+  query: { q?: string; page: number },
+): Promise<OfferListResponse | null> {
+  if (!/^[0-9a-f-]{36}$/.test(providerId)) return Promise.resolve(null);
+  const params = new URLSearchParams({ page: String(query.page) });
+  if (query.q) params.set('q', query.q);
+  return getWithSession(`portal/places/${providerId}/offers?${params}`, (data) =>
+    offerListResponseSchema.parse(data),
+  );
+}
+
+const placeMatchSchema = z.object({
+  places: z.array(
+    z.object({
+      id: z.string(),
+      slug: z.string(),
+      name: z.string(),
+      kind: z.string(),
+      area: z.string().nullable(),
+      city: z.string().nullable(),
+    }),
+  ),
+});
+export type PlaceMatch = z.infer<typeof placeMatchSchema>['places'][number];
+
+/** Places by name, to claim one. */
+export function findPlacesToClaim(q: string, pincode?: string): Promise<PlaceMatch[] | null> {
+  const params = new URLSearchParams({ q });
+  if (pincode) params.set('pincode', pincode);
+  return getWithSession(`portal/places?${params}`, (data) => placeMatchSchema.parse(data).places);
+}
+
+/** Claims for editors to decide; null for anyone else. */
+export function getClaims(status: ClaimStatus): Promise<AdminClaim[] | null> {
+  return getWithSession(
+    `admin/claims?status=${status}`,
+    (data) => z.object({ claims: z.array(adminClaimSchema) }).parse(data).claims,
+  );
 }

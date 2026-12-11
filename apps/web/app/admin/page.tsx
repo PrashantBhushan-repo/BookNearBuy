@@ -89,6 +89,14 @@ export default function AdminPage() {
           are live: which ordering of a shelf families open more books from.
         </span>
       </p>
+      <p className="mt-1 text-sm">
+        <a href="/admin/claims" className="text-accent-ink underline underline-offset-4">
+          Place claims
+        </a>{' '}
+        <span className="text-ink-soft">
+          are live: check that people really run the shops and libraries they ask to manage.
+        </span>
+      </p>
       <SampleNote className="mt-3">Every row below is invented.</SampleNote>
 
       <section aria-labelledby="waiting" className="mt-10">
