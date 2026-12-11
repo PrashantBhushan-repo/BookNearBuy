@@ -25,7 +25,8 @@
     "catalogue:ncert-csv": "node scripts/build-ncert-csv.mjs",
     "places:prepare": "pnpm --filter @booknearbuy/ml places:prepare",
     "ml:data": "pnpm --filter @booknearbuy/ml data:build",
-    "ml:eval": "pnpm --filter @booknearbuy/ml eval"
+    "ml:eval": "pnpm --filter @booknearbuy/ml eval",
+    "mock:bookstore": "node services/mock-partners/bookstore-webhook.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

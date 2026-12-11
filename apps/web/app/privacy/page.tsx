@@ -94,7 +94,9 @@ export default function PrivacyPage() {
             details, books and prices are shown to everyone; your own name and email are not. Your
             requests and places are in your data download, and deleting your account removes them
             (the place itself stays listed). Stock files you upload are kept so we can show what was
-            read from them; they hold books and prices, not personal details.
+            read from them; they hold books and prices, not personal details. The same goes for
+            messages your shop&rsquo;s software sends us: we keep each one so you can see what it
+            changed.
           </p>
         </section>
         <section>

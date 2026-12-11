@@ -62,6 +62,21 @@ flowchart LR
   browser([Browser: PIN or rounded point]) --> web[/places] --> api[GET /providers/near] --> pg
 ```
 
+## Partner webhooks (N4)
+```mermaid
+flowchart LR
+  partner([Shop's software]) -->|signed POST| web[website /api/v1/webhooks/*] --> api[WebhooksController]
+  api -->|1 signature + timestamp| api
+  api -->|2 repeat?| redis[(Redis webhook:seen)]
+  api -->|3 record once| pg1[(webhook_deliveries)]
+  api -->|4 queue| q[[webhooks queue]] --> w[WebhookImporter]
+  w --> up[upsertOffers source webhook, only if newer] --> pg[(offers)]
+  w --> look[[enrich-isbn per unknown ISBN]]
+```
+- Secrets are derived from `WEBHOOK_SIGNING_KEY` (never stored); see docs/WEBHOOKS.md for the
+  partner's side.
+- The request path does no offer writes; it answers 202 once the delivery is recorded and queued.
+
 ## Stock files (N3)
 ```mermaid
 flowchart LR

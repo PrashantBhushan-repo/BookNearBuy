@@ -8,6 +8,8 @@ import {
   offerListResponseSchema,
   stockImportListSchema,
   type StockImport,
+  webhookSettingsSchema,
+  type WebhookSettings,
   portalResponseSchema,
   type AdminClaim,
   type ClaimStatus,
@@ -162,6 +164,14 @@ export function getStockImports(providerId: string): Promise<StockImport[] | nul
   return getWithSession(
     `portal/places/${providerId}/imports`,
     (data) => stockImportListSchema.parse(data).imports,
+  );
+}
+
+/** A managed place's webhook address, secret and latest messages (N4). */
+export function getWebhookSettings(providerId: string): Promise<WebhookSettings | null> {
+  if (!/^[0-9a-f-]{36}$/.test(providerId)) return Promise.resolve(null);
+  return getWithSession(`portal/places/${providerId}/webhook`, (data) =>
+    webhookSettingsSchema.parse(data),
   );
 }
 

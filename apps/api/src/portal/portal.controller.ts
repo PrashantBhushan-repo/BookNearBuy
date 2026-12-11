@@ -5,6 +5,13 @@ import {
   createClaim,
   createImportRun,
   createStockImport,
+  createWebhookEndpoint,
+  deriveWebhookSecret,
+  listWebhookDeliveries,
+  rotateWebhookSecret,
+  webhookEndpointForPlace,
+  type ApiEnv,
+  type WebhookEndpointRow,
   listStockImports,
   deleteOffer,
   editionIdByIsbn,
@@ -38,6 +45,7 @@ import {
   type SaveOfferResponse,
   type StockFileType,
   type StockImport,
+  type WebhookSettings,
 } from '@booknearbuy/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
@@ -69,7 +77,7 @@ import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { SameSiteGuard, SessionGuard, type RequestWithAccount } from '../auth/guards.js';
 import { validate } from '../common/validate.js';
-import { DATABASE, STORAGE } from '../infrastructure/infrastructure.module.js';
+import { API_ENV, DATABASE, STORAGE } from '../infrastructure/infrastructure.module.js';
 
 const accountIdOf = (request: RequestWithAccount): string => {
   if (!request.account) throw new NotFoundException();
@@ -118,6 +126,7 @@ export class PortalController {
     @Inject(DATABASE) private readonly database: Database,
     @InjectQueue(CATALOG_QUEUE) private readonly catalogQueue: Queue,
     @Inject(STORAGE) private readonly storage: ObjectStorage,
+    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
   private async memberPlace(request: RequestWithAccount, rawId: string): Promise<string> {
@@ -312,6 +321,70 @@ export class PortalController {
   async imports(@Req() request: RequestWithAccount, @Param('providerId') rawId: string) {
     const providerId = await this.memberPlace(request, rawId);
     return { imports: await listStockImports(this.database.db, providerId) };
+  }
+
+  /** The place's webhook address and secret (N4), with its latest messages. */
+  @Get('places/:providerId/webhook')
+  async webhook(
+    @Req() request: RequestWithAccount,
+    @Param('providerId') rawId: string,
+  ): Promise<WebhookSettings> {
+    const providerId = await this.memberPlace(request, rawId);
+    return this.webhookSettings(
+      providerId,
+      await webhookEndpointForPlace(this.database.db, providerId),
+    );
+  }
+
+  @Post('places/:providerId/webhook')
+  @UseGuards(SameSiteGuard)
+  async connectWebhook(
+    @Req() request: RequestWithAccount,
+    @Param('providerId') rawId: string,
+  ): Promise<WebhookSettings> {
+    const providerId = await this.memberPlace(request, rawId);
+    const endpoint = await createWebhookEndpoint(
+      this.database.db,
+      providerId,
+      accountIdOf(request),
+    );
+    return this.webhookSettings(providerId, endpoint);
+  }
+
+  /** A new secret; messages signed with the old one are refused from now on. */
+  @Post('places/:providerId/webhook/rotate')
+  @UseGuards(SameSiteGuard)
+  async rotateWebhook(
+    @Req() request: RequestWithAccount,
+    @Param('providerId') rawId: string,
+  ): Promise<WebhookSettings> {
+    const providerId = await this.memberPlace(request, rawId);
+    const endpoint = await rotateWebhookSecret(this.database.db, providerId);
+    if (!endpoint) throw new NotFoundException('This place has no webhook address yet');
+    return this.webhookSettings(providerId, endpoint);
+  }
+
+  private async webhookSettings(
+    providerId: string,
+    endpoint: WebhookEndpointRow | null,
+  ): Promise<WebhookSettings> {
+    const deliveries = endpoint ? await listWebhookDeliveries(this.database.db, providerId) : [];
+    if (!endpoint) return { endpoint: null, deliveries };
+    return {
+      endpoint: {
+        id: endpoint.id,
+        url: `${this.env.APP_URL}/api/v1/webhooks/offers/${endpoint.id}`,
+        secret: deriveWebhookSecret(
+          this.env.WEBHOOK_SIGNING_KEY,
+          endpoint.id,
+          endpoint.secretVersion,
+        ),
+        secretVersion: endpoint.secretVersion,
+        createdAt: endpoint.createdAt,
+        rotatedAt: endpoint.rotatedAt,
+      },
+      deliveries,
+    };
   }
 
   /** "Everything is still right": confirms every offer of the place as of now. */

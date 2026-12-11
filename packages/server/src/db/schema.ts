@@ -13,6 +13,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   vector,
@@ -685,5 +686,59 @@ export const stockImports = pgTable(
     index('stock_imports_provider_idx').on(t.providerId, t.createdAt),
     check('stock_imports_type_ck', sql`${t.fileType} IN ('csv', 'xlsx')`),
     check('stock_imports_status_ck', sql`${t.status} IN ('queued', 'running', 'done', 'failed')`),
+  ],
+);
+
+/**
+ * A place's webhook address (N4). The signing secret is not stored: it is derived from the
+ * server's WEBHOOK_SIGNING_KEY, this id and `secret_version`, so "make a new secret" only bumps
+ * the version and a copy of this table reveals no secret.
+ */
+export const webhookEndpoints = pgTable('webhook_endpoints', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  providerId: uuid('provider_id')
+    .notNull()
+    .unique()
+    .references(() => providers.id, { onDelete: 'cascade' }),
+  secretVersion: integer('secret_version').notNull().default(1),
+  /** Who connected it; kept, as anonymous, if they later delete their account. */
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+});
+
+/** One signed message from a partner, kept so the place can see what happened to it. */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    endpointId: uuid('endpoint_id')
+      .notNull()
+      .references(() => webhookEndpoints.id, { onDelete: 'cascade' }),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    /** The partner's own id for the message: the same id twice is one delivery. */
+    eventId: text('event_id').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    payload: jsonb('payload').notNull(),
+    status: text('status').notNull().default('queued'),
+    offersTotal: integer('offers_total').notNull().default(0),
+    added: integer('added').notNull().default(0),
+    updated: integer('updated').notNull().default(0),
+    older: integer('older').notNull().default(0),
+    waiting: integer('waiting').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    problems: jsonb('problems').notNull().default([]),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('webhook_deliveries_event_uq').on(t.endpointId, t.eventId),
+    index('webhook_deliveries_provider_idx').on(t.providerId, t.receivedAt),
+    check(
+      'webhook_deliveries_status_ck',
+      sql`${t.status} IN ('queued', 'running', 'done', 'failed')`,
+    ),
   ],
 );

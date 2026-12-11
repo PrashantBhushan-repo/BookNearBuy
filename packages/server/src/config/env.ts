@@ -21,6 +21,9 @@ export const storageEnvSchema = z.object({
 });
 export type StorageEnv = z.infer<typeof storageEnvSchema>;
 
+/** Only for development and tests; the API refuses to start with it in production. */
+export const DEV_WEBHOOK_SIGNING_KEY = 'local-dev-webhook-signing-key-not-secret';
+
 export const apiEnvSchema = baseEnvSchema.extend({
   ...storageEnvSchema.shape,
   API_HOST: z.string().min(1).default('127.0.0.1'),
@@ -54,6 +57,14 @@ export const apiEnvSchema = baseEnvSchema.extend({
     .string()
     .default('')
     .refine((value) => value === '' || value.length >= 24, 'must be empty or 24+ characters'),
+  /**
+   * Server key from which every place's webhook signing secret is derived (N4). Long and random;
+   * changing it changes every partner's secret at once.
+   */
+  WEBHOOK_SIGNING_KEY: z
+    .string()
+    .min(32, 'must be at least 32 characters')
+    .default(DEV_WEBHOOK_SIGNING_KEY),
 });
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 

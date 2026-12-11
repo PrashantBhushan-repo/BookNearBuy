@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
       // The shop and library portal, and editors' decisions on who may run a place (N2).
       { source: '/api/v1/portal/:path*', destination: `${api}/api/v1/portal/:path*` },
       { source: '/api/v1/admin/claims/:path*', destination: `${api}/api/v1/admin/claims/:path*` },
+      // Partners' signed messages (N4); the body passes through byte for byte.
+      { source: '/api/v1/webhooks/:path*', destination: `${api}/api/v1/webhooks/:path*` },
     ];
   },
 };

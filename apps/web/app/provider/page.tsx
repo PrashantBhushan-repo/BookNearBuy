@@ -3,6 +3,7 @@ import {
   type Claim,
   type ManagedPlace,
   type StockImport,
+  type WebhookSettings,
 } from '@booknearbuy/shared';
 import { Button, NavTabs, cn, formatAge, isStale } from '@booknearbuy/ui';
 import type { Metadata } from 'next';
@@ -12,6 +13,7 @@ import {
   findPlacesToClaim,
   getPlaceOffers,
   getStockImports,
+  getWebhookSettings,
   getPortal,
   getSignedInAccount,
   type PlaceMatch,
@@ -19,6 +21,7 @@ import {
 import { ClaimPlaceForm, NewPlaceForm } from './claim-forms';
 import { AddOfferForm, ConfirmAllButton, OfferRow } from './offer-forms';
 import { StockImportList, StockUploadForm } from './stock-upload';
+import { WebhookConnect } from './webhook-settings';
 
 export const metadata: Metadata = { title: 'For shops and libraries' };
 export const dynamic = 'force-dynamic';
@@ -53,9 +56,10 @@ export default async function ProviderPortalPage({ searchParams }: PageProps<'/p
     portal.places.find((p) => p.id === first(raw.place)) ?? (portal.places[0] as ManagedPlace);
   const q = first(raw.q)?.trim().slice(0, 100) || undefined;
   const page = Math.max(1, Math.min(500, Number(first(raw.page)) || 1));
-  const [offers, imports] = await Promise.all([
+  const [offers, imports, webhook] = await Promise.all([
     getPlaceOffers(chosen.id, { q, page }),
     getStockImports(chosen.id),
+    getWebhookSettings(chosen.id),
   ]);
   return (
     <Dashboard
@@ -63,6 +67,7 @@ export default async function ProviderPortalPage({ searchParams }: PageProps<'/p
       place={chosen}
       offers={offers}
       imports={imports ?? []}
+      webhook={webhook}
       q={q}
       page={page}
     />
@@ -257,6 +262,7 @@ function Dashboard({
   place,
   offers,
   imports,
+  webhook,
   q,
   page,
 }: {
@@ -264,6 +270,7 @@ function Dashboard({
   place: ManagedPlace;
   offers: Awaited<ReturnType<typeof getPlaceOffers>>;
   imports: StockImport[];
+  webhook: WebhookSettings | null;
   q?: string;
   page: number;
 }) {
@@ -339,6 +346,17 @@ function Dashboard({
         <StockUploadForm providerId={place.id} />
         <StockImportList imports={imports} />
       </section>
+
+      {webhook && (
+        <section aria-labelledby="connect" className="mt-8">
+          <h2 id="connect" className="font-display text-lg">
+            Connect your shop&rsquo;s system
+          </h2>
+          <div className="mt-2">
+            <WebhookConnect providerId={place.id} settings={webhook} />
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="listings" className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-3">

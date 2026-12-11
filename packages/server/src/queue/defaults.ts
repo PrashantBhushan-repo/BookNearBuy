@@ -17,3 +17,14 @@ export const CATALOG_JOB_OPTIONS = {
   backoff: { type: 'exponential', delay: 30_000 },
   removeOnComplete: { count: 1_000 },
 } as const;
+
+/**
+ * Partner messages: a few quick retries (1 s, 2 s, 4 s, 8 s). A message that still fails stays
+ * in the failed list and in the portal as "failed"; the partner's own retries do not help,
+ * because a repeated event id is ignored.
+ */
+export const WEBHOOK_JOB_OPTIONS = {
+  ...DEFAULT_JOB_OPTIONS,
+  attempts: 5,
+  removeOnComplete: { count: 1_000 },
+} as const;
