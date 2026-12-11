@@ -42,3 +42,22 @@ If a provider or the ML service is slow, only background work slows down.
 - **Experiments.** A shelf can be in an experiment: the API picks a variant per page, counts an
   impression in a Redis hash per day, the website reports clicks with only the experiment and
   variant, and the worker copies the totals to `experiment_daily`. No identifier is involved.
+
+## Places near you (N1)
+- **Prepared offline, imported through the queue.** OpenStreetMap (Geofabrik extract) and
+  GeoNames PIN codes are turned into files by `services/ml/app/places` (pyosmium), uploaded to
+  `POST /admin/places` and `/admin/places/pincodes`, and written by the worker's
+  `PlacesImporter` on the `catalog` queue. Nothing calls OpenStreetMap at view time.
+- **One spatial table.** `providers.location` is `geography(Point, 4326)` with a GiST index.
+  `GET /providers/near` filters with `ST_DWithin` (index) and orders by `ST_Distance`.
+- **The visitor's point is not data we keep.** Rounded to about 100 m in the browser, kept in
+  localStorage, sent per request, answered with `no-store`, left out of request logs.
+
+```mermaid
+flowchart LR
+  osm[(Geofabrik .osm.pbf)] --> prep[places:prepare<br/>pyosmium]
+  geo[(GeoNames IN.zip)] --> prep
+  prep --> files[ndjson + tsv] --> admin[POST /admin/places] --> q[[catalog queue]]
+  q --> worker[PlacesImporter] --> pg[(providers, pincodes)]
+  browser([Browser: PIN or rounded point]) --> web[/places] --> api[GET /providers/near] --> pg
+```

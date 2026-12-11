@@ -6,6 +6,10 @@ import {
   healthResponseSchema,
   homeFeedQuerySchema,
   homeFeedResponseSchema,
+  nearbyQuerySchema,
+  nearbyResponseSchema,
+  pincodeLocationSchema,
+  providerDetailSchema,
   searchQuerySchema,
   searchResponseSchema,
   shelfClickSchema,
@@ -167,6 +171,48 @@ export function buildOpenApiDocument(): JsonSchema {
           responses: {
             200: json(bookDetailSchema, 'The book'),
             404: problem('No such book'),
+          },
+        },
+      },
+      '/providers/near': {
+        get: {
+          summary: 'Libraries, bookshops and book stalls near a point, nearest first (N1)',
+          description:
+            'Distances are straight-line metres from the point, which is rounded to 3 decimal ' +
+            'places (about 100 m) and used for this answer only: it is not stored or logged. ' +
+            '`counts` gives each kind within the radius, before `limit`. Place data © ' +
+            'OpenStreetMap contributors, ODbL.',
+          parameters: queryParameters(nearbyQuerySchema),
+          responses: {
+            200: json(nearbyResponseSchema, 'Places within the radius, nearest first'),
+            400: problem('The point is outside India, or a parameter is out of range'),
+          },
+        },
+      },
+      '/providers/{slug}': {
+        get: {
+          summary: 'One place: address, hours, phone, website and where to correct it',
+          description: 'With `lat` and `lng` (both or neither), also the distance to it.',
+          parameters: [
+            pathParameter('slug', 'From the place list, e.g. crossword-sitabuldi-n2'),
+            { name: 'lat', in: 'query', required: false, schema: { type: 'number' } },
+            { name: 'lng', in: 'query', required: false, schema: { type: 'number' } },
+          ],
+          responses: {
+            200: json(providerDetailSchema, 'The place'),
+            400: problem('Only one of lat and lng, or a point outside India'),
+            404: problem('No such place, or it has closed'),
+          },
+        },
+      },
+      '/locations/pincode/{pincode}': {
+        get: {
+          summary: 'The middle of a PIN code area, to measure distances from (GeoNames, CC BY 4.0)',
+          parameters: [pathParameter('pincode', 'Six digits, for example 440012')],
+          responses: {
+            200: json(pincodeLocationSchema, 'The area and its approximate middle'),
+            400: problem('Not a 6-digit PIN code'),
+            404: problem('We do not know this PIN code'),
           },
         },
       },

@@ -21,6 +21,14 @@ import {
 /** PostgreSQL's text-search document type; Drizzle has no built-in for it. */
 const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
 
+/**
+ * A point on the earth (PostGIS geography, WGS 84). Distances on it are in metres along the
+ * earth's surface. Written and read with raw SQL (ST_MakePoint, ST_X/ST_Y), not through Drizzle.
+ */
+const geographyPoint = customType<{ data: string }>({
+  dataType: () => 'geography(Point, 4326)',
+});
+
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -211,7 +219,10 @@ export const importRuns = pgTable(
     finishedAt: timestamp('finished_at', { withTimezone: true }),
   },
   (t) => [
-    check('import_runs_kind_ck', sql`${t.kind} IN ('seed', 'csv', 'isbn', 'reprocess')`),
+    check(
+      'import_runs_kind_ck',
+      sql`${t.kind} IN ('seed', 'csv', 'isbn', 'reprocess', 'places', 'pincodes')`,
+    ),
     check('import_runs_status_ck', sql`${t.status} IN ('running', 'done', 'failed')`),
   ],
 );
@@ -486,3 +497,59 @@ export const experimentDaily = pgTable(
   },
   (t) => [primaryKey({ columns: [t.day, t.experiment, t.variant] })],
 );
+
+/**
+ * Places that lend, sell or rent books (N1): libraries, bookshops, book stalls, and later online
+ * sellers and rental services. Physical places have a location; online ones do not.
+ * Places from OpenStreetMap keep source 'osm' and their OSM id, and are licensed under the ODbL.
+ */
+export const providers = pgTable(
+  'providers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Readable, stable id for URLs: /places/crossword-bookstore-dharampeth-n123 */
+    slug: text('slug').notNull().unique(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull(),
+    location: geographyPoint('location'),
+    address: text('address'),
+    area: text('area'),
+    city: text('city'),
+    state: text('state'),
+    pincode: text('pincode'),
+    phone: text('phone'),
+    website: text('website'),
+    /** As given by the source, e.g. OpenStreetMap's "Mo-Sa 10:00-20:00". */
+    openingHours: text('opening_hours'),
+    source: text('source').notNull(),
+    sourceRef: text('source_ref').notNull(),
+    /** When the source last changed this place (OpenStreetMap's edit time). */
+    sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }),
+    /** When we last read it from the source. */
+    lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }).notNull().defaultNow(),
+    hidden: boolean('hidden').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('providers_source_ref_idx').on(t.source, t.sourceRef),
+    index('providers_location_idx').using('gist', t.location),
+    index('providers_kind_idx').on(t.kind),
+    check(
+      'providers_kind_ck',
+      sql`${t.kind} IN ('library', 'bookstore', 'stall', 'online-new', 'online-used', 'rental')`,
+    ),
+  ],
+);
+
+/**
+ * Indian PIN codes with an estimated centre (GeoNames, CC BY 4.0), so a family can type a PIN
+ * code instead of sharing their exact location. Averaged over the post offices of each PIN code.
+ */
+export const pincodes = pgTable('pincodes', {
+  pincode: text('pincode').primaryKey(),
+  place: text('place').notNull(),
+  district: text('district'),
+  state: text('state'),
+  location: geographyPoint('location').notNull(),
+});

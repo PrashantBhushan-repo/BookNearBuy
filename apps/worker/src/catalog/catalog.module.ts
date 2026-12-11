@@ -10,6 +10,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Inject, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
 import { CatalogImporter } from './catalog.importer.js';
 import { CatalogProcessor, CoversProcessor } from './catalog.processors.js';
+import { PlacesImporter } from './places.importer.js';
 import { COVERS_CLIENT, DATABASE, OPEN_LIBRARY_CLIENT, STORAGE } from './catalog.tokens.js';
 import { OpenLibraryClient } from './open-library.client.js';
 
@@ -38,6 +39,7 @@ export class CatalogModule implements OnApplicationShutdown {
         { provide: OPEN_LIBRARY_CLIENT, useFactory: () => new OpenLibraryClient(openLibrary) },
         { provide: COVERS_CLIENT, useFactory: () => new OpenLibraryClient(openLibrary) },
         CatalogImporter,
+        PlacesImporter,
         CatalogProcessor,
         CoversProcessor,
       ],

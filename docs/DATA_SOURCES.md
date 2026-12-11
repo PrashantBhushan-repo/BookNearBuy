@@ -43,6 +43,26 @@ credit it. Update this file before adding a source.
 | Use | Turns each book's own text (title, subtitle, authors, kind, subjects) into a vector for "more like this" (stage R3). No user or child data is ever embedded |
 | First used | 2026-12-07 (stage R3) |
 
+## OpenStreetMap (places)
+| | |
+|---|---|
+| What we take | Libraries (`amenity=library`, not private), bookshops (`shop=books`) and second-hand book stalls (`second_hand=only`) in India: name, location, address parts, phone, website, opening hours, last edit time |
+| How | The Geofabrik India extract (`india-latest.osm.pbf`, about 1.7 GB) downloaded by hand into the git-ignored `data/raw/osm/`; `pnpm places:prepare` (pyosmium) writes `data/processed/places/osm-places.ndjson`; `pnpm catalogue places` imports it. The app never calls OpenStreetMap; the public Overpass API is not used (its operators ask apps not to use it as a backend) |
+| Permission | Open Database License 1.0 (ODbL). Our `providers` table is a derivative database: when it is used publicly it must be offered under the ODbL. Mixing places from shops and libraries themselves (N2 onwards) into the same table keeps it under the ODbL (OSMF "collective database" guideline). Prices and stock are kept separately and are not covered |
+| Credit | Both places pages: "Map data from OpenStreetMap" linked to openstreetmap.org/copyright, "© OpenStreetMap contributors", and the ODbL link. Each place links to its OSM page to correct it |
+| Stored | `providers` with `source = 'osm'`, `source_ref` = `node/<id>` or `way/<id>`, `source_updated_at` = OSM edit time, `last_verified_at` = import time |
+| First used | 2026-12-11 (stage N1) |
+
+## GeoNames postal codes
+| | |
+|---|---|
+| What we take | India PIN codes with place name, district, state and an approximate centre |
+| How | `IN.zip` from download.geonames.org/export/zip/ into `data/raw/geonames/`; averaged per PIN code by `pnpm places:prepare` into `pincodes.tsv`, imported with the places |
+| Permission | Creative Commons Attribution 4.0 |
+| Credit | Places pages: "PIN code locations from GeoNames (CC BY 4.0)", with a note that each is the middle of the area, so distances from a PIN code are estimates |
+| Use | Turning a typed PIN code into a point to measure from; filling a place's missing city and state from the nearest centre |
+| First used | 2026-12-11 (stage N1) |
+
 ## Not used (yet)
 | Source | Why not |
 |---|---|

@@ -1,6 +1,7 @@
 export const PRIMARY_LINKS = [
   { href: '/', label: 'Home' },
   { href: '/search', label: 'Browse' },
+  { href: '/places', label: 'Places' },
   { href: '/provider', label: 'For shops & libraries' },
 ] as const;
 

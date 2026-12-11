@@ -6,12 +6,31 @@ import { AppModule } from './app.module.js';
 import { MetricsService } from './metrics/metrics.service.js';
 
 /** Builds the application without listening, so tests and `main.ts` configure it identically. */
+/** The path of a request, without anything that says where a family is. */
+export function loggablePath(url: string): string {
+  return (url.split('?')[0] ?? '').replace(/(\/locations\/pincode\/)[^/]+/, '$1:pincode');
+}
+
 export async function createApp(
   env: ApiEnv,
   overrides: { storage?: ObjectStorage } = {},
 ): Promise<NestFastifyApplication> {
   const quiet = env.LOG_LEVEL === 'silent';
-  const adapter = new FastifyAdapter({ logger: quiet ? false : { level: env.LOG_LEVEL } });
+  const adapter = new FastifyAdapter({
+    logger: quiet
+      ? false
+      : {
+          level: env.LOG_LEVEL,
+          // Request logs keep the method and path only: no query string (a family's location,
+          // a child's search), no PIN code and no IP address.
+          serializers: {
+            req: (request: { method: string; url: string }) => ({
+              method: request.method,
+              url: loggablePath(request.url),
+            }),
+          },
+        },
+  });
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(env, overrides),
@@ -32,6 +51,17 @@ export async function createApp(
       { parseAs: 'string', bodyLimit: 10 * 1024 * 1024 },
       (_request, body, done) => done(null, body),
     );
+  // Places files (N1): one JSON place per line, and tab-separated PIN codes.
+  for (const type of ['application/x-ndjson', 'text/tab-separated-values']) {
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addContentTypeParser(
+        type,
+        { parseAs: 'string', bodyLimit: 10 * 1024 * 1024 },
+        (_request, body, done) => done(null, body),
+      );
+  }
   // Every response's time, labelled by route template (never the full URL) for Prometheus.
   const metrics = app.get(MetricsService);
   app
