@@ -4,6 +4,8 @@ import {
   accountClaims,
   createClaim,
   createImportRun,
+  createStockImport,
+  listStockImports,
   deleteOffer,
   editionIdByIsbn,
   getOffer,
@@ -15,10 +17,15 @@ import {
   upsertOffers,
   confirmOffers,
   type Database,
+  type ObjectStorage,
 } from '@booknearbuy/server';
 import {
   CATALOG_QUEUE,
   ENRICH_ISBN_JOB,
+  IMPORT_STOCK_JOB,
+  STOCK_FILE_CONTENT_TYPES,
+  STOCK_FILE_MAX_BYTES,
+  stockUploadQuerySchema,
   claimRequestSchema,
   offerInputSchema,
   offerListQuerySchema,
@@ -29,6 +36,8 @@ import {
   type OfferListResponse,
   type PortalResponse,
   type SaveOfferResponse,
+  type StockFileType,
+  type StockImport,
 } from '@booknearbuy/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
@@ -43,6 +52,7 @@ import {
   Inject,
   InternalServerErrorException,
   NotFoundException,
+  PayloadTooLargeException,
   Param,
   Patch,
   Post,
@@ -50,19 +60,41 @@ import {
   Req,
   Res,
   UnprocessableEntityException,
+  UnsupportedMediaTypeException,
   UseGuards,
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
+import { randomUUID } from 'node:crypto';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { SameSiteGuard, SessionGuard, type RequestWithAccount } from '../auth/guards.js';
 import { validate } from '../common/validate.js';
-import { DATABASE } from '../infrastructure/infrastructure.module.js';
+import { DATABASE, STORAGE } from '../infrastructure/infrastructure.module.js';
 
 const accountIdOf = (request: RequestWithAccount): string => {
   if (!request.account) throw new NotFoundException();
   return request.account.id;
 };
+
+/** An xlsx file is a zip archive, so it starts with the zip signature "PK\x03\x04". */
+const isZip = (bytes: Buffer) => bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 3, 4]));
+
+/** The uploaded body as bytes, with its type, or a message the shop can act on. */
+function stockFileOf(
+  contentType: string | undefined,
+  body: unknown,
+): { fileType: StockFileType; bytes: Buffer } {
+  const mime = (contentType ?? '').split(';')[0]?.trim().toLowerCase();
+  if (mime === STOCK_FILE_CONTENT_TYPES.csv && typeof body === 'string' && body.trim()) {
+    return { fileType: 'csv', bytes: Buffer.from(body, 'utf8') };
+  }
+  if (mime === STOCK_FILE_CONTENT_TYPES.xlsx && Buffer.isBuffer(body) && isZip(body)) {
+    return { fileType: 'xlsx', bytes: body };
+  }
+  throw new UnsupportedMediaTypeException(
+    'Send a .csv or .xlsx file. Older Excel files (.xls) need to be saved again as .xlsx.',
+  );
+}
 
 /** Claim errors as HTTP answers. */
 function claimFailure(error: unknown): never {
@@ -85,6 +117,7 @@ export class PortalController {
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @InjectQueue(CATALOG_QUEUE) private readonly catalogQueue: Queue,
+    @Inject(STORAGE) private readonly storage: ObjectStorage,
   ) {}
 
   private async memberPlace(request: RequestWithAccount, rawId: string): Promise<string> {
@@ -233,6 +266,52 @@ export class PortalController {
     if (!(await deleteOffer(this.database.db, providerId, offerId))) {
       throw new NotFoundException('No such offer at this place');
     }
+  }
+
+  /**
+   * A stock file (N3), sent as the raw body: Content-Type text/csv, or the Excel .xlsx type.
+   * The file is kept in storage and read by the worker; the answer (202) is the queued import,
+   * which the portal polls through the list below.
+   */
+  @Post('places/:providerId/imports')
+  @UseGuards(SameSiteGuard)
+  @HttpCode(HttpStatus.ACCEPTED)
+  async upload(
+    @Req() request: RequestWithAccount,
+    @Param('providerId') rawId: string,
+    @Query() query: unknown,
+    @Body() body: unknown,
+  ): Promise<StockImport> {
+    const providerId = await this.memberPlace(request, rawId);
+    const { name, fullStock } = validate(stockUploadQuerySchema, query);
+    const { fileType, bytes } = stockFileOf(request.headers['content-type'], body);
+    if (bytes.length > STOCK_FILE_MAX_BYTES) {
+      throw new PayloadTooLargeException(
+        'The file is larger than 5 MB. Split it into smaller files.',
+      );
+    }
+    const objectKey = `stock/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${fileType}`;
+    await this.storage.put(objectKey, bytes, STOCK_FILE_CONTENT_TYPES[fileType]);
+    const upload = await createStockImport(this.database.db, {
+      providerId,
+      accountId: accountIdOf(request),
+      fileName: name,
+      fileType,
+      objectKey,
+      fullStock,
+    });
+    await this.catalogQueue.add(
+      IMPORT_STOCK_JOB,
+      { importId: upload.id },
+      { jobId: `stock-${upload.id}` },
+    );
+    return upload;
+  }
+
+  @Get('places/:providerId/imports')
+  async imports(@Req() request: RequestWithAccount, @Param('providerId') rawId: string) {
+    const providerId = await this.memberPlace(request, rawId);
+    return { imports: await listStockImports(this.database.db, providerId) };
   }
 
   /** "Everything is still right": confirms every offer of the place as of now. */

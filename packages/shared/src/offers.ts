@@ -194,3 +194,67 @@ export const placeSearchQuerySchema = z.object({
   q: z.string().trim().min(2).max(100),
   pincode: pincodeSchema.optional(),
 });
+
+// ---------------------------------------------------------------------------------------------
+// Stock files (N3): a shop uploads a spreadsheet instead of typing books one by one
+
+export const STOCK_FILE_TYPES = ['csv', 'xlsx'] as const;
+export type StockFileType = (typeof STOCK_FILE_TYPES)[number];
+export const STOCK_FILE_CONTENT_TYPES: Record<StockFileType, string> = {
+  csv: 'text/csv',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+export const STOCK_FILE_MAX_BYTES = 5 * 1024 * 1024;
+export const STOCK_FILE_MAX_ROWS = 5_000;
+/** At most this many row problems are kept per import: enough to fix a file. */
+export const STOCK_IMPORT_MAX_PROBLEMS = 200;
+
+export const STOCK_IMPORT_STATUSES = ['queued', 'running', 'done', 'failed'] as const;
+export type StockImportStatus = (typeof STOCK_IMPORT_STATUSES)[number];
+
+export const stockImportProblemSchema = z.object({
+  /** The spreadsheet row, counting the header as row 1, as the shop sees it in Excel. */
+  row: z.number().int(),
+  isbn: z.string().nullable(),
+  message: z.string(),
+});
+export type StockImportProblem = z.infer<typeof stockImportProblemSchema>;
+
+export const stockImportSchema = z.object({
+  id: z.uuid(),
+  providerId: z.uuid(),
+  fileName: z.string(),
+  fileType: z.enum(STOCK_FILE_TYPES),
+  /** "This file is my full stock list": books not in it are marked out of stock. */
+  fullStock: z.boolean(),
+  status: z.enum(STOCK_IMPORT_STATUSES),
+  rowsTotal: z.number().int(),
+  /** Offers created, and offers updated (or confirmed unchanged). */
+  added: z.number().int(),
+  updated: z.number().int(),
+  /** Rows whose ISBN we do not have yet; looked up now, saved when the file is sent again. */
+  waiting: z.number().int(),
+  failed: z.number().int(),
+  /** Offers marked out of stock because a full stock list did not have them. */
+  markedOut: z.number().int(),
+  /** Why the file could not be read at all, or why a full stock list marked nothing out. */
+  note: z.string().nullable(),
+  problems: z.array(stockImportProblemSchema),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+export type StockImport = z.infer<typeof stockImportSchema>;
+
+export const stockImportListSchema = z.object({ imports: z.array(stockImportSchema) });
+
+export const stockUploadQuerySchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  fullStock: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+});
+
+export const IMPORT_STOCK_JOB = 'import-stock';
+export const importStockJobSchema = z.object({ importId: z.uuid() });
+export type ImportStockJob = z.infer<typeof importStockJobSchema>;

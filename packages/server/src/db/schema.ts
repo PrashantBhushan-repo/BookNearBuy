@@ -651,3 +651,39 @@ export const providerClaims = pgTable(
     ),
   ],
 );
+
+/**
+ * One stock file a place uploaded (N3). The file itself is in object storage; this row says
+ * what happened to each part of it, so the portal can show the shop exactly what to fix.
+ */
+export const stockImports = pgTable(
+  'stock_imports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    /** Who uploaded it; kept if they later delete their account, as an anonymous upload. */
+    accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'set null' }),
+    fileName: text('file_name').notNull(),
+    fileType: text('file_type').notNull(),
+    objectKey: text('object_key').notNull(),
+    fullStock: boolean('full_stock').notNull().default(false),
+    status: text('status').notNull().default('queued'),
+    rowsTotal: integer('rows_total').notNull().default(0),
+    added: integer('added').notNull().default(0),
+    updated: integer('updated').notNull().default(0),
+    waiting: integer('waiting').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    markedOut: integer('marked_out').notNull().default(0),
+    note: text('note'),
+    problems: jsonb('problems').notNull().default([]),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('stock_imports_provider_idx').on(t.providerId, t.createdAt),
+    check('stock_imports_type_ck', sql`${t.fileType} IN ('csv', 'xlsx')`),
+    check('stock_imports_status_ck', sql`${t.status} IN ('queued', 'running', 'done', 'failed')`),
+  ],
+);

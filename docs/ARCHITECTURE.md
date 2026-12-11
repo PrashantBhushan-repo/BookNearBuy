@@ -62,6 +62,22 @@ flowchart LR
   browser([Browser: PIN or rounded point]) --> web[/places] --> api[GET /providers/near] --> pg
 ```
 
+## Stock files (N3)
+```mermaid
+flowchart LR
+  shop([Shop on /provider]) --> api[POST /portal/places/:id/imports] --> s3[(storage: stock/...)]
+  api --> row[(stock_imports: queued)] 
+  api --> q[[catalog queue: import-stock]] --> w[StockImporter]
+  w --> s3
+  w --> up[upsertOffers source csv] --> pg[(offers)]
+  w --> look[[enrich-isbn per unknown ISBN]]
+  w --> row
+```
+- The parser (`apps/worker/src/offers/stock-file.ts`) is pure: bytes in, checked rows and
+  problems out. The importer does the database and queue work.
+- "Full stock list" marks the place's offers not confirmed since the import began as out of
+  stock, only when no row failed.
+
 ## Offers and the portal (N2)
 - **One write path.** Every offer reaches PostgreSQL through `upsertOffers` / `updateOffer`
   (`packages/server/src/offers`). The portal calls them directly (one small write, a person

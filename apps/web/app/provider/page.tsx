@@ -1,4 +1,9 @@
-import { OFFER_STALE_AFTER_HOURS, type Claim, type ManagedPlace } from '@booknearbuy/shared';
+import {
+  OFFER_STALE_AFTER_HOURS,
+  type Claim,
+  type ManagedPlace,
+  type StockImport,
+} from '@booknearbuy/shared';
 import { Button, NavTabs, cn, formatAge, isStale } from '@booknearbuy/ui';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -6,12 +11,14 @@ import { CONTAINER } from '../../lib/layout';
 import {
   findPlacesToClaim,
   getPlaceOffers,
+  getStockImports,
   getPortal,
   getSignedInAccount,
   type PlaceMatch,
 } from '../../lib/session';
 import { ClaimPlaceForm, NewPlaceForm } from './claim-forms';
 import { AddOfferForm, ConfirmAllButton, OfferRow } from './offer-forms';
+import { StockImportList, StockUploadForm } from './stock-upload';
 
 export const metadata: Metadata = { title: 'For shops and libraries' };
 export const dynamic = 'force-dynamic';
@@ -46,8 +53,20 @@ export default async function ProviderPortalPage({ searchParams }: PageProps<'/p
     portal.places.find((p) => p.id === first(raw.place)) ?? (portal.places[0] as ManagedPlace);
   const q = first(raw.q)?.trim().slice(0, 100) || undefined;
   const page = Math.max(1, Math.min(500, Number(first(raw.page)) || 1));
-  const offers = await getPlaceOffers(chosen.id, { q, page });
-  return <Dashboard places={portal.places} place={chosen} offers={offers} q={q} page={page} />;
+  const [offers, imports] = await Promise.all([
+    getPlaceOffers(chosen.id, { q, page }),
+    getStockImports(chosen.id),
+  ]);
+  return (
+    <Dashboard
+      places={portal.places}
+      place={chosen}
+      offers={offers}
+      imports={imports ?? []}
+      q={q}
+      page={page}
+    />
+  );
 }
 
 function Intro() {
@@ -237,12 +256,14 @@ function Dashboard({
   places,
   place,
   offers,
+  imports,
   q,
   page,
 }: {
   places: ManagedPlace[];
   place: ManagedPlace;
   offers: Awaited<ReturnType<typeof getPlaceOffers>>;
+  imports: StockImport[];
   q?: string;
   page: number;
 }) {
@@ -306,6 +327,18 @@ function Dashboard({
       <div className="mt-6">
         <AddOfferForm providerId={place.id} />
       </div>
+
+      <section aria-labelledby="stock-file" className="mt-8">
+        <h2 id="stock-file" className="font-display text-lg">
+          Many books at once
+        </h2>
+        <p className="mt-1 mb-3 text-sm text-ink-soft">
+          Export your stock from your billing software or Excel and upload it here. Prices you send
+          again unchanged keep their date; only “last checked” moves on.
+        </p>
+        <StockUploadForm providerId={place.id} />
+        <StockImportList imports={imports} />
+      </section>
 
       <section aria-labelledby="listings" className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-3">

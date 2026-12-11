@@ -29,6 +29,8 @@ import {
   offerListResponseSchema,
   portalResponseSchema,
   saveOfferResponseSchema,
+  stockImportListSchema,
+  stockImportSchema,
 } from '@booknearbuy/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -57,6 +59,7 @@ describe('shop and library portal: /api/v1/portal, /api/v1/admin/claims', () => 
   let stranger = '';
   let editor = '';
   let shopId = '';
+  const storage = createMemoryStorage();
 
   async function signedIn(email: string, makeEditor = false): Promise<string> {
     const account = await createAccount(database.db, {
@@ -131,7 +134,7 @@ describe('shop and library portal: /api/v1/portal, /api/v1/admin/claims', () => 
       APP_URL,
       ...TEST_STORAGE_ENV,
     });
-    app = await createApp(env, { storage: createMemoryStorage() });
+    app = await createApp(env, { storage });
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
     catalog = new Queue(CATALOG_QUEUE, { connection: { url: redis.getConnectionUrl() } });
@@ -304,5 +307,33 @@ describe('shop and library portal: /api/v1/portal, /api/v1/admin/claims', () => 
       (await call('GET', 'account/export', owner)).json(),
     );
     expect(ownerDownload.managedPlaces).toEqual([{ name: 'Ruled Margin Books', role: 'owner' }]);
+  });
+
+  it('takes a stock file, keeps it, and queues it for the worker', async () => {
+    const upload = (body: string | Buffer, type: string, session = owner, query = '') =>
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/portal/places/${shopId}/imports?name=stock.csv${query}`,
+        headers: { origin: APP_URL, 'content-type': type, cookie: `${SESSION_COOKIE}=${session}` },
+        payload: body,
+      });
+    const csv = `ISBN,Price\n${MATILDA},299\n`;
+
+    expect((await upload(csv, 'text/csv', stranger)).statusCode).toBe(404);
+    expect((await upload('{}', 'application/json')).statusCode).toBe(415);
+    const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    expect((await upload(Buffer.from('not a workbook'), xlsx)).statusCode).toBe(415);
+
+    const response = await upload(csv, 'text/csv', owner, '&fullStock=true');
+    expect(response.statusCode).toBe(202);
+    const created = stockImportSchema.parse(response.json());
+    expect(created).toMatchObject({ status: 'queued', fileType: 'csv', fullStock: true });
+    expect(storage.keys().filter((k) => k.startsWith('stock/'))).toHaveLength(1);
+    const job = await catalog.getJob(`stock-${created.id}`);
+    expect(job?.data).toEqual({ importId: created.id });
+
+    const list = await call('GET', `portal/places/${shopId}/imports`, owner);
+    expect(stockImportListSchema.parse(list.json()).imports.map((i) => i.id)).toEqual([created.id]);
+    expect((await call('GET', `portal/places/${shopId}/imports`, stranger)).statusCode).toBe(404);
   });
 });

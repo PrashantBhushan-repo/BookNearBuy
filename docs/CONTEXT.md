@@ -95,7 +95,7 @@ PostgreSQL for nearly all data.
 - [x] R7 Experiments and monitoring (built 2026-12-11)
 - [x] N1 Provider directory and PostGIS
 - [x] N2 Offers and provider portal
-- [ ] N3 CSV/Excel import
+- [x] N3 CSV/Excel import
 - [ ] N4 Webhooks
 - [ ] N5 Scheduled sync, online sellers, rentals
 - [ ] N6 Ranking engine and compare page
