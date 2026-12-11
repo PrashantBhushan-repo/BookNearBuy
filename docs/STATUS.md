@@ -1,9 +1,9 @@
 # BookNearBuy: status
 
 ## Current stage
-**R7 (experiments and monitoring): built 2026-12-11** on `feature/r7-experiments-monitoring`.
-F1 to F5, R1 to R6 and feature A (book review tool) are done and merged into `main`. R7 is the
-last recommendation stage.
+**N1 (provider directory and PostGIS): built 2026-12-11** on `feature/n1-provider-directory`.
+F1 to F5, R1 to R7 and feature A (book review tool) are done and merged into `main`. N1 is the
+first Near Buy stage: real libraries and bookshops, nearest first, with no prices or stock yet.
 
 Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
 CI is green.
@@ -13,15 +13,15 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 ## What exists
 | Part | What it does now |
 |---|---|
-| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. **Book review** at `/admin/review` for editors: a queue of books to check (teen-only and rule-guessed ages first), approve, change the reading age, hide with a reason, show again, find by title. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week", **"Readers who liked this also read"** (R4: our own anonymous "opened together" counts first, then books the same public goodbooks-10k readers also read) and **"More like this"** (R3, books about similar things, in any language). The **home page is the feed** (R6): a signed-in parent sees "Books for <child>" with tabs to switch child or browse an age; visitors pick an age (links, nothing saved), with popular, most opened, four interests, Hindi and that age's NCERT class; "Lists updated N min ago". Book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. Shops and prices are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
-| `apps/api` | NestJS + Fastify. Recommendations from Redis: `GET /recommendations/popular?age=`, `GET /recommendations/children/:id` (own child only, shelves from the declared profile). Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. `GET /books/:slug/similar` ("more like this", precomputed, overlapping ages, hidden books left out). Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Book review (an editor's session or the admin token): `GET /admin/review/books?view=queue|reviewed|hidden&q=`, `GET/POST /admin/review/books/:id` (approve, set-age, hide, unhide; audit trail; queues one recommendation rebuild). Admin (bearer `ADMIN_API_TOKEN`): `PUT /admin/editors` (make an account an editor or take it back), start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
-| `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Queue `recommendations`: asks the ML service to rebuild the lists at start-up and every hour, and to refresh book embeddings and "more like this" lists at start-up and every `CONTENT_REFRESH_HOURS` (24). Heartbeat on `system` |
+| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. **Book review** at `/admin/review` for editors: a queue of books to check (teen-only and rule-guessed ages first), approve, change the reading age, hide with a reason, show again, find by title. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week", **"Readers who liked this also read"** (R4: our own anonymous "opened together" counts first, then books the same public goodbooks-10k readers also read) and **"More like this"** (R3, books about similar things, in any language). The **home page is the feed** (R6): a signed-in parent sees "Books for <child>" with tabs to switch child or browse an age; visitors pick an age (links, nothing saved), with popular, most opened, four interests, Hindi and that age's NCERT class; "Lists updated N min ago". Book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. **Places near you** (N1): `/places` lists real libraries, bookshops and stalls from OpenStreetMap within 10 km of a PIN code or the rounded device location, nearest first, with tabs by kind; `/places/:slug` shows address, hours, phone, website, directions and where to correct it. The location chip looks PIN codes up for real. Which shop has which book, and prices, are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
+| `apps/api` | NestJS + Fastify. Recommendations from Redis: `GET /recommendations/popular?age=`, `GET /recommendations/children/:id` (own child only, shelves from the declared profile). Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. `GET /books/:slug/similar` ("more like this", precomputed, overlapping ages, hidden books left out). Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Places: `GET /providers/near?lat=&lng=&radius=&kind=&limit=`, `GET /providers/:slug`, `GET /locations/pincode/:pincode` (no-store; the point is never logged). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Book review (an editor's session or the admin token): `GET /admin/review/books?view=queue|reviewed|hidden&q=`, `GET/POST /admin/review/books/:id` (approve, set-age, hide, unhide; audit trail; queues one recommendation rebuild). Admin (bearer `ADMIN_API_TOKEN`): `PUT /admin/editors` (make an account an editor or take it back), start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
+| `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second), places and PIN code imports (N1). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Queue `recommendations`: asks the ML service to rebuild the lists at start-up and every hour, and to refresh book embeddings and "more like this" lists at start-up and every `CONTENT_REFRESH_HOURS` (24). Heartbeat on `system` |
 | `services/ml` | FastAPI: `GET /health`, `POST /feeds/rebuild` (recomputes every recommendation list into Redis, about 4 s; called by the worker hourly and about 10 s after a parent saves a child). Since R5 it also writes one **"Picked for <name>"** list per distinct declared profile (age, languages, interests), under `rec:<build>:profile:<hash of the profile>`, never a child id: candidates from R2, R3 and R4, ranked by a LightGBM LambdaRank model (`models/r5-ranker.txt`), the child's languages first, then a variety re-rank (MMR). `POST /content/refresh` (R3: embeds new or changed books with multilingual-e5-small into pgvector and rewrites "more like this"; first run about 3.5 min for 6,546 books, then about 6 s); since R4 the same call also rewrites "readers also read" (`work_also_read`, 46,200 rows for 1,155 books, about 12 s in all). Run it with `pnpm --filter @booknearbuy/ml dev`, which installs the optional `embed` group (PyTorch CPU). `pnpm --filter @booknearbuy/ml eval:r3` writes `reports/r3-content.md`; `eval:r4` (installs the optional `eval` group with `implicit`, about 3 hours for the ALS grid) writes `reports/r4-collaborative.md`; `eval:r5` (about 15 min) retrains the ranker and writes `models/r5-params.json`, `models/r5-ranker.txt` and `reports/r5-hybrid.md`. Offline work: `pnpm ml:data` builds the R1 dataset (our catalogue + goodbooks-10k), `pnpm ml:eval` scores recommenders and writes `services/ml/reports/r1-baselines.md`; `uv run python -m app.eval.tune_r2` tunes R2 and writes `services/ml/models/r2-params.json` and `reports/r2-popularity.md` |
 | `packages/shared` | Zod schemas and types used by web, API and worker: catalogue contracts, ISBN and language helpers, job definitions |
 | `packages/server` | Env validation, database and migrations, Redis, object storage (S3 API), health checks, queue defaults, test containers, and the catalogue: reading-age rules, the single write path `upsertBook`, read queries, search, seed plan |
 | `packages/ui` | Design system: tokens, fonts, light and dark themes, components. Rules in `docs/DESIGN.md` |
 | `services/mock-partners` | Placeholder (N4, N5) |
-| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `book_daily_stats`, `book_pairs`, `book_reviews` (audit trail), `work_embeddings` (pgvector, 384 numbers per book), `work_similar` (40 closest books each), `app_meta`. The database refuses reading ages outside 6 to 14. Hidden books (`works.hidden_at`) stay in the table but leave every public read; an editor's age (`age_source = 'editor'`) survives every import. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
+| Database | PostgreSQL 16 with PostGIS, pgvector, pg_trgm, unaccent. Tables `works`, `editions`, `authors`, `work_authors`, `covers`, `import_runs`, `accounts`, `sessions`, `email_tokens`, `child_profiles`, `consents`, `book_daily_stats`, `book_pairs`, `book_reviews` (audit trail), `providers` (places, PostGIS point with a GiST index), `pincodes`, `work_embeddings` (pgvector, 384 numbers per book), `work_similar` (40 closest books each), `app_meta`. The database refuses reading ages outside 6 to 14. Hidden books (`works.hidden_at`) stay in the table but leave every public read; an editor's age (`age_source = 'editor'`) survives every import. Search columns on `works` (full-text document and trigram text), kept up to date by PostgreSQL |
 | Catalogue (local, 2026-12-02) | 6,558 children's books: 5,652 from Open Library, 906 NCERT textbooks (classes 1 to 9, 23 languages); 6,607 editions, 3,912 authors. Covers were still downloading at the time of writing |
 | `seed/catalog/` | `ncert-textbooks.csv`, built by `scripts/build-ncert-csv.mjs` |
 | CI | `.github/workflows/ci.yml`: format, lint, type-check, tests, build, then Playwright + axe |
@@ -51,6 +51,15 @@ pnpm catalogue failed catalog   # jobs that failed every retry (also catalog-cov
 pnpm catalogue reprocess        # after changing an age or language rule: re-check saved answers
 ```
 
+### Filling the places directory (N1, once)
+Download the Geofabrik India extract (https://download.geofabrik.de/asia/india-latest.osm.pbf,
+about 1.7 GB) into `data/raw/osm/` and GeoNames `IN.zip`
+(https://download.geonames.org/export/zip/IN.zip) into `data/raw/geonames/`, then:
+```powershell
+pnpm places:prepare             # about 25 s; writes data/processed/places/
+pnpm catalogue places           # imports PIN codes, then places, through the worker
+```
+
 ## Addresses
 | Service | Address |
 |---|---|
@@ -63,6 +72,7 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | Mailpit (test inbox) | http://localhost:8025: every email the app sends locally lands here |
 | Adminer | http://localhost:8080 (server `postgres`, user and database `booknearbuy`, password from `.env`) |
 | Postgres / Redis | 127.0.0.1:5432 / 127.0.0.1:6379 |
+| Places near you | http://localhost:3000/places?pin=440012 |
 | Shelf experiments | http://localhost:3000/admin/experiments (editors) |
 | API metrics | http://127.0.0.1:3001/api/v1/metrics; ML: http://127.0.0.1:8000/metrics/ |
 | Prometheus | http://localhost:9095 (alerts at `/alerts`), with `--profile monitoring` |
@@ -84,6 +94,19 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose --profile monitoring up -d` | Also start Prometheus and Grafana |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-11 (N1)
+- New tests: server 7 (upsert and re-import, hiding missing places, near query order and
+  counts, slugs, PIN codes, city and state from the nearest centre), API 6 (near, detail with
+  distance, PIN lookup, admin uploads queue jobs, the point and PIN code never reach the request
+  log), worker 4 (import, re-import, failed lines block hiding, PIN codes), Python 5 (OSM tags,
+  GeoNames averaging). All suites pass; lint, type-check, format clean.
+- Browser: `/places` and `/places?kind=library` pass axe (WCAG AA) with no sideways scroll at
+  phone and desktop, light and dark; a place opens from the list keeping the PIN code; the
+  location chip saves a PIN code (these two skip in CI, which has no API).
+- Live: 6,819 places, 19,238 PIN codes; re-import 0 added, 6,819 updated. 440012 (Dhantoli):
+  16 places within 10 km, nearest 1.6 km. Near query, Mumbai 10 km: p50 5.4 ms, p95 7.3 ms,
+  bitmap index scan on `providers_location_idx`.
 
 ## Verified on 2026-12-11 (R7)
 - API 86 tests (13 new: random variants and totals-only counts, nothing under Global Privacy
@@ -222,6 +245,14 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
+- N1: **no map yet** (the tool to cut self-hosted tiles was not installed; owner to decide).
+  OpenStreetMap coverage is volunteer-made: many "libraries" are college or institute libraries
+  and many bookshops near hospitals sell medical books, not children's books; small shops and
+  stalls are mostly missing (1 stall in India). Distances are straight lines, and from a PIN
+  code they start at an estimated centre. Most places have no area (only city), hours or phone.
+  Corrections reach us only when someone re-runs `pnpm catalogue places` (no schedule yet).
+  The ODbL asks us to offer the places table when used publicly: no download endpoint yet.
+  The home page shelf still says "Near Sitabuldi, Nagpur" for its sample shops.
 - R7: variants are chosen per page, so one family can see both and effects that build up over
   visits cannot be measured; that is the price of keeping no identifier. A real result needs
   about 3,800 impressions per variant at a 10% click rate, so local numbers will always say

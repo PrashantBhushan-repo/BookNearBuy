@@ -23,6 +23,7 @@
     "db:studio": "pnpm --filter @booknearbuy/server db:studio",
     "catalogue": "node scripts/catalog.mjs",
     "catalogue:ncert-csv": "node scripts/build-ncert-csv.mjs",
+    "places:prepare": "pnpm --filter @booknearbuy/ml places:prepare",
     "ml:data": "pnpm --filter @booknearbuy/ml data:build",
     "ml:eval": "pnpm --filter @booknearbuy/ml eval"
   },

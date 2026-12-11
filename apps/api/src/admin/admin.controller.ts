@@ -16,6 +16,8 @@ import {
   ENRICH_ISBN_JOB,
   enrichIsbnsRequestSchema,
   IMPORT_CSV_JOB,
+  IMPORT_PINCODES_JOB,
+  IMPORT_PLACES_JOB,
   NOTIFY_QUEUE,
   RECOMMENDATIONS_QUEUE,
   REPROCESS_RAW_JOB,
@@ -49,6 +51,10 @@ import { AdminTokenGuard } from './admin-token.guard.js';
 
 const queueNameSchema = z.enum(ALL_QUEUES);
 const csvLabelSchema = z.string().trim().min(1).max(120).default('CSV import');
+const placesSourceSchema = z
+  .string()
+  .regex(/^[a-z0-9-]{1,40}$/)
+  .default('osm');
 
 /**
  * Starting and watching background work. Every route only records a run and queues jobs, then
@@ -147,6 +153,58 @@ export class AdminController {
       { jobId: `csv-${run.id}` },
     );
     return run;
+  }
+
+  /**
+   * Places (N1): one JSON place per line (Content-Type: application/x-ndjson), as written by
+   * `pnpm places:prepare`. Places of this source that the file no longer has are hidden.
+   */
+  @Post('places')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async places(@Body() body: unknown, @Query('source') source: unknown): Promise<ImportRun> {
+    const from = validate(placesSourceSchema, source);
+    const objectKey = await this.storeImportFile(body, 'ndjson', 'application/x-ndjson');
+    const run = await createImportRun(this.database.db, {
+      kind: 'places',
+      label: `Places from ${from}`,
+      jobsTotal: 1,
+      params: { objectKey, source: from },
+    });
+    await this.catalogQueue.add(
+      IMPORT_PLACES_JOB,
+      { runId: run.id, objectKey, source: from },
+      { jobId: `places-${run.id}` },
+    );
+    return run;
+  }
+
+  /** PIN codes, tab-separated (Content-Type: text/tab-separated-values). */
+  @Post('places/pincodes')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async pincodes(@Body() body: unknown): Promise<ImportRun> {
+    const objectKey = await this.storeImportFile(body, 'tsv', 'text/tab-separated-values');
+    const run = await createImportRun(this.database.db, {
+      kind: 'pincodes',
+      label: 'PIN codes (GeoNames)',
+      jobsTotal: 1,
+      params: { objectKey },
+    });
+    await this.catalogQueue.add(
+      IMPORT_PINCODES_JOB,
+      { runId: run.id, objectKey },
+      { jobId: `pincodes-${run.id}` },
+    );
+    return run;
+  }
+
+  /** The file goes to storage first; the job only carries its key, never the file itself. */
+  private async storeImportFile(body: unknown, extension: string, type: string): Promise<string> {
+    if (typeof body !== 'string' || !body.trim()) {
+      throw new BadRequestException(`Send the file as the body, with Content-Type: ${type}`);
+    }
+    const objectKey = `imports/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+    await this.storage.put(objectKey, body, `${type}; charset=utf-8`);
+    return objectKey;
   }
 
   /** Look up a list of ISBNs on Open Library. Invalid ones are reported, not queued. */

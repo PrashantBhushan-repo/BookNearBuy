@@ -15,8 +15,8 @@ export function SiteFooter() {
             payments. We send you to the library or shop that has it.
           </p>
           <p className="mt-3 text-xs text-ink-soft">
-            While the catalogue is being built, the books are real but every shop, library, price
-            and distance is sample data.
+            The books and the places list are real. Which shop has which book, and at what price, is
+            still sample data on book pages until shops and libraries start sending their stock.
           </p>
         </div>
         <nav aria-label="Footer">

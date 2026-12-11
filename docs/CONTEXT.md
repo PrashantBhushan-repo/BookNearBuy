@@ -93,7 +93,7 @@ PostgreSQL for nearly all data.
 - [x] R5 Hybrid ranking and diversity (built 2026-12-11)
 - [x] R6 Feed serving and home page (built 2026-12-11)
 - [x] R7 Experiments and monitoring (built 2026-12-11)
-- [ ] N1 Provider directory and PostGIS
+- [x] N1 Provider directory and PostGIS
 - [ ] N2 Offers and provider portal
 - [ ] N3 CSV/Excel import
 - [ ] N4 Webhooks

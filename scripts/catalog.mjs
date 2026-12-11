@@ -8,6 +8,7 @@
  *   pnpm catalogue reprocess              re-check saved Open Library answers with current rules
  *   pnpm catalogue status                 the latest import runs
  *   pnpm catalogue failed [queue]         jobs that failed every attempt (catalog, catalog-covers, system)
+ *   pnpm catalogue places [folder]        PIN codes, then OpenStreetMap places (pnpm places:prepare first)
  *
  * Reads API_URL and ADMIN_API_TOKEN from .env. The API and worker must be running.
  */
@@ -71,6 +72,16 @@ switch (command) {
     if (invalid.length) console.log(`Not valid ISBNs: ${invalid.join(', ')}`);
     break;
   }
+  case 'places': {
+    // PIN codes first: the places import labels places without an address from them.
+    const folder = args[0] ?? 'data/processed/places';
+    const tsv = readFileSync(`${folder}/pincodes.tsv`, 'utf8');
+    printRun(await call('POST', '/places/pincodes', tsv, 'text/tab-separated-values'));
+    const ndjson = readFileSync(`${folder}/osm-places.ndjson`, 'utf8');
+    printRun(await call('POST', '/places?source=osm', ndjson, 'application/x-ndjson'));
+    console.log('Queued. Watch with: pnpm catalogue status');
+    break;
+  }
   case 'reprocess':
     printRun(await call('POST', '/catalog/reprocess'));
     break;
@@ -88,7 +99,7 @@ switch (command) {
     console.log(
       readFileSync(new URL(import.meta.url), 'utf8')
         .split('\n')
-        .slice(2, 13)
+        .slice(2, 14)
         .join('\n'),
     );
 }

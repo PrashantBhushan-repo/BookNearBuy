@@ -116,6 +116,9 @@ embed = [
 eval = [
     { name = "implicit" },
 ]
+places = [
+    { name = "osmium" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -144,6 +147,7 @@ dev = [
 ]
 embed = [{ name = "sentence-transformers", specifier = ">=6.3.0" }]
 eval = [{ name = "implicit", specifier = ">=0.7.3" }]
+places = [{ name = "osmium", specifier = ">=4.4.0" }]
 
 [[package]]
 name = "certifi"
@@ -937,6 +941,23 @@ wheels = [
 numpy = [
     { name = "numpy" },
     { name = "numpy-typing-compat" },
+]
+
+[[package]]
+name = "osmium"
+version = "4.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/64/3c/f4c208d83f60ad481d1ab67f458b462fe719489d62bed2e298b779986a99/osmium-4.4.0.tar.gz", hash = "sha256:0cae6035310501bee2778b3187d8f6992315a73f41b722335f8ab67a84d94b2e", size = 542225, upload-time = "2026-12-10T13:50:45.026Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1c/b0/988a8f0d93f088b4edd11993e5423ce105795e7d43c0b62bad0ff182f8a8/osmium-4.4.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:d4709d861ac1a5925a5f37c29f562a5ca3057f9cde79355efe8efa0666f51b60", size = 1320245, upload-time = "2026-12-10T13:48:28.548Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/7d/36148573e1c25e85b938a0035fc31b08ff7931dac83616435d0b0ca53702/osmium-4.4.0-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:55f90f401c8ada6a9dd1ae17a735d49923c8aa5ac64184ae280bcd6f958db444", size = 1484303, upload-time = "2026-12-10T13:48:31.253Z" },
+    { url = "https://files.pythonhosted.org/packages/41/04/cfd3e58cb4c04d136c4d50a969b1c1de1f70e9926e562742638085714d18/osmium-4.4.0-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:937b1c6ee6dad5c508943ee9df5480ed44778088643dd5d703f98546db756a33", size = 1736935, upload-time = "2026-12-10T13:48:34.218Z" },
+    { url = "https://files.pythonhosted.org/packages/99/2e/6ff4eb4651ad01c82b8bc58894913abc8d5a4835c7f4e40e4f69d80d15f9/osmium-4.4.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ecafde45fe14ee68ac6090745b797aecc907dc7daa2ea4d33ebd568b37aa9733", size = 1884695, upload-time = "2026-12-10T13:48:38.411Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/82/6c0f07dd340f851c98164ff0ec62f565f17fe7181218321ba71483fb0c2b/osmium-4.4.0-cp312-cp312-win_amd64.whl", hash = "sha256:494628846816a10437fed0d70ed49fa9c627032394546ad89d0d35622d9148bd", size = 1946224, upload-time = "2026-12-10T13:48:43.633Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/87/a9ba69c490ca038af954b8ec394c09378d547aa313f11c79f7495fdacee3/osmium-4.4.0-cp312-cp312-win_arm64.whl", hash = "sha256:7a50b69b7998d2ebeed81756ce9bd29301e8214cb2a1e21debf35a451491977d", size = 2075975, upload-time = "2026-12-10T13:48:49.168Z" },
 ]
 
 [[package]]

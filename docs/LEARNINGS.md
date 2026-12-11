@@ -849,3 +849,46 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
 3. Why is `route="/books/:slug"` a good metric label and `url="/books/matilda-ol45883w"` a bad
    one?
 
+
+## Stage N1: provider directory and PostGIS (2026-12-11)
+
+**Concepts**
+- **`geography` against `geometry`.** `geometry` does flat maths in the units of its
+  coordinate system (degrees for 4326, which are useless as distances). `geography` works on
+  the curved earth and returns metres. For "within 10 km" across India that is exactly right.
+- **Spatial indexes (GiST).** A GiST index stores bounding boxes in a tree. `ST_DWithin(a, b,
+  r)` can ask it "which boxes come within r?" and check only those rows; `ST_Distance(a, b) < r`
+  cannot use the index and reads every row. `EXPLAIN` shows the difference: a bitmap index scan
+  on `providers_location_idx`.
+- **KNN with `<->`.** `order by location <-> point limit 1` walks the index from the nearest
+  box outwards: the fastest way to ask "what is closest" when there is no radius. Used with
+  `cross join lateral` to give each place its nearest PIN code centre.
+- **Upsert with a natural key.** `(source, source_ref)` (for example `osm`, `node/123`) is unique,
+  so importing the same file twice updates rows instead of duplicating them.
+  `returning (xmax = 0) as inserted` tells new rows from updated ones in one statement.
+- **Soft "gone" handling.** A place missing from a new extract is hidden, not deleted, and
+  comes back if it reappears. Hiding is skipped if any line failed, so a broken file cannot
+  empty the directory.
+- **Open data licences.** ODbL (OpenStreetMap) is share-alike for databases: credit it, and
+  offer any derivative database used publicly under the ODbL. CC BY 4.0 (GeoNames) needs credit
+  only. Licences decide the architecture too: the public Overpass API is not for app backends,
+  so we prepare a national extract offline.
+- **Location minimisation.** Three decimal places of latitude are about 110 m. Rounding in the
+  browser means the precise point never exists outside the device; `no-store` and path-only
+  logs mean the rounded one is not kept either.
+
+**Decisions and trade-offs**
+- Offline extract (fresh only when re-run, 1.7 GB download) over live Overpass (always fresh,
+  but against its usage policy and a network call per visitor).
+- PIN code centres fill only city and state: a centre is not a boundary, and filling the area
+  gave wrong neighbourhoods.
+- A list before a map: the list answers "which is nearest" and is accessible by default; the
+  map waits for a tile decision.
+- Straight-line distance now; road distance or travel time needs a routing engine (later stage).
+
+**Questions you should be able to answer**
+1. Why does `ST_DWithin(location, point, 10000)` use the index when
+   `ST_Distance(location, point) < 10000` does not?
+2. What does rounding a location to 3 decimal places protect, and what does it cost the family?
+3. If we add bookshops that sign up with us to the same table as OpenStreetMap places, what
+   does the ODbL ask of us, and why are prices not affected?

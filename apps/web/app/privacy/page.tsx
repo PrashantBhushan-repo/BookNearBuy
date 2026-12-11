@@ -75,6 +75,17 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
+          <h2>Your location</h2>
+          <p>
+            To sort libraries and shops by distance we need a starting point: a PIN code you type,
+            or your device&rsquo;s location if you allow it. A device location is rounded to about
+            100 metres, the size of a street, before it leaves your browser. The point is kept on
+            your device and sent to us only with each request for places near you. We use it for
+            that answer and keep no copy: it is not saved, logged or tied to an account or child.
+            Links to directions on OpenStreetMap carry only the place&rsquo;s location, not yours.
+          </p>
+        </section>
+        <section>
           <h2>What we never do</h2>
           <ul>
             <li>Sell or share your data with advertisers.</li>

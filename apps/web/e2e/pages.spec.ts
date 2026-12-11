@@ -18,6 +18,8 @@ const PAGES = [
   ['/verify-email?token=short', 'verify-email-bad-link'],
   ['/privacy', 'privacy'],
   ['/account-deleted', 'account-deleted'],
+  ['/places?pin=440012', 'places'],
+  ['/places?pin=440012&kind=library', 'places-libraries'],
 ] as const;
 
 function collectErrors(page: Page): string[] {
@@ -87,15 +89,32 @@ test('the theme choice survives a reload', async ({ page }) => {
   expect(background).toBe('rgb(28, 26, 23)');
 });
 
-test('the location can be changed by PIN code', async ({ page }) => {
+test('the location can be changed by PIN code', async ({ page, request }) => {
+  const lookup = await request.get('/api/v1/locations/pincode/440010').catch(() => null);
+  test.skip(!lookup?.ok(), 'The API (with PIN codes imported) is not running');
   await page.goto('/');
   await page
     .getByRole('button', { name: /Change location/ })
     .first()
     .click();
-  await page.getByLabel('PIN code or area').fill('440010');
+  await page.getByLabel('PIN code').fill('440010');
   await page.getByRole('button', { name: 'Save location' }).click();
-  await expect(page.getByRole('button', { name: /Near PIN 440010/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Near .*\(440010\)/ }).first()).toBeVisible();
+});
+
+test('the places list opens a place, keeping the PIN code', async ({ page }) => {
+  await page.goto('/places?pin=440012');
+  const first = page.getByRole('list').locator('h2 a').first();
+  test.skip(!(await first.isVisible()), 'The API (with places imported) is not running');
+  const name = (await first.textContent())?.trim() ?? '';
+  await first.click();
+  await expect(page).toHaveURL(/\/places\/[a-z0-9-]+\?pin=440012$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  await expect(page.getByText(/in a straight line from/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'OpenStreetMap', exact: true })).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/copyright',
+  );
 });
 
 test('a dark panel inside a light page uses dark colours', async ({ page }) => {

@@ -295,7 +295,7 @@ export const editionLookupResponseSchema = z.object({
 });
 export type EditionLookupResponse = z.infer<typeof editionLookupResponseSchema>;
 
-export const IMPORT_KINDS = ['seed', 'csv', 'isbn', 'reprocess'] as const;
+export const IMPORT_KINDS = ['seed', 'csv', 'isbn', 'reprocess', 'places', 'pincodes'] as const;
 export const IMPORT_STATUSES = ['running', 'done', 'failed'] as const;
 
 export const importRunSchema = z.object({

@@ -25,6 +25,11 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/children/:path*', destination: `${api}/api/v1/children/:path*` },
       { source: '/api/v1/account/:path*', destination: `${api}/api/v1/account/:path*` },
       { source: '/api/v1/activity', destination: `${api}/api/v1/activity` },
+      // The location chip turns a PIN code into a point (no other data is passed).
+      {
+        source: '/api/v1/locations/pincode/:pincode',
+        destination: `${api}/api/v1/locations/pincode/:pincode`,
+      },
       // Only the review tool's own routes; the token-only admin routes stay private.
       {
         source: '/api/v1/admin/review/:path*',

@@ -35,6 +35,12 @@ select = ["E", "F", "I", "UP", "B"]
 strict = true
 files = ["app", "tests"]
 
+# pyosmium is in the optional "places" group (only `python -m app.places.prepare` needs it), so
+# CI type-checks the extractor without it installed.
+[[tool.mypy.overrides]]
+module = ["osmium", "osmium.*"]
+ignore_missing_imports = true
+
 [dependency-groups]
 dev = [
     "httpx2>=2.17.0",
@@ -50,4 +56,7 @@ embed = [
 ]
 eval = [
     "implicit>=0.7.3",
+]
+places = [
+    "osmium>=4.4.0",
 ]

@@ -1,0 +1,2 @@
+ALTER TABLE "import_runs" DROP CONSTRAINT "import_runs_kind_ck";--> statement-breakpoint
+ALTER TABLE "import_runs" ADD CONSTRAINT "import_runs_kind_ck" CHECK ("import_runs"."kind" IN ('seed', 'csv', 'isbn', 'reprocess', 'places', 'pincodes'));

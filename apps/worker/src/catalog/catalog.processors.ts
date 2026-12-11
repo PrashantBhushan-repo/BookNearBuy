@@ -6,7 +6,11 @@ import {
   FETCH_COVER_JOB,
   fetchCoverJobSchema,
   IMPORT_CSV_JOB,
+  IMPORT_PINCODES_JOB,
+  IMPORT_PLACES_JOB,
   importCsvJobSchema,
+  importPincodesJobSchema,
+  importPlacesJobSchema,
   REPROCESS_RAW_JOB,
   reprocessRawJobSchema,
   SEED_PAGE_JOB,
@@ -16,6 +20,7 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { CatalogImporter } from './catalog.importer.js';
+import { PlacesImporter } from './places.importer.js';
 
 /** True when BullMQ will not try this job again. */
 const isFinalAttempt = (job: Job) => job.attemptsMade >= (job.opts.attempts ?? 1);
@@ -28,7 +33,10 @@ const isFinalAttempt = (job: Job) => job.attemptsMade >= (job.opts.attempts ?? 1
 export class CatalogProcessor extends WorkerHost {
   private readonly logger = new Logger(CatalogProcessor.name);
 
-  constructor(@Inject(CatalogImporter) private readonly importer: CatalogImporter) {
+  constructor(
+    @Inject(CatalogImporter) private readonly importer: CatalogImporter,
+    @Inject(PlacesImporter) private readonly places: PlacesImporter,
+  ) {
     super();
   }
 
@@ -43,6 +51,10 @@ export class CatalogProcessor extends WorkerHost {
         return this.importer.reprocessRaw(reprocessRawJobSchema.parse(job.data));
       case ENRICH_ISBN_JOB:
         return this.importer.enrichIsbn(enrichIsbnJobSchema.parse(job.data));
+      case IMPORT_PLACES_JOB:
+        return this.places.importPlaces(importPlacesJobSchema.parse(job.data));
+      case IMPORT_PINCODES_JOB:
+        return this.places.importPincodes(importPincodesJobSchema.parse(job.data));
       default:
         throw new Error(`Unknown catalog job "${job.name}"`);
     }
