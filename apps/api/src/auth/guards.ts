@@ -59,3 +59,23 @@ export class SessionGuard implements CanActivate {
     return true;
   }
 }
+
+/**
+ * Lets every request through, attaching the account when a valid session cookie is present.
+ * For pages that are better signed in but work for everyone, like the home feed.
+ */
+@Injectable()
+export class OptionalSessionGuard implements CanActivate {
+  constructor(@Inject(DATABASE) private readonly database: Database) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<RequestWithAccount>();
+    const token = request.cookies[SESSION_COOKIE];
+    const found = token ? await findSessionAccount(this.database.db, token) : null;
+    if (found) {
+      await touchSession(this.database.db, found.sessionId, found.lastSeenAt);
+      request.account = toAccount(found.account);
+    }
+    return true;
+  }
+}

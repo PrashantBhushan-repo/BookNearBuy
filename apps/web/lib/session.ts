@@ -3,12 +3,14 @@ import {
   childListResponseSchema,
   childShelvesResponseSchema,
   childSchema,
+  homeFeedResponseSchema,
   meResponseSchema,
   reviewListResponseSchema,
   SESSION_COOKIE,
   type Account,
   type Child,
   type ChildShelvesResponse,
+  type HomeFeedResponse,
   type ReviewListResponse,
   type ReviewView,
 } from '@booknearbuy/shared';
@@ -84,4 +86,30 @@ export function getReviewList(query: {
   return getWithSession(`admin/review/books?${params}`, (data) =>
     reviewListResponseSchema.parse(data),
   );
+}
+
+/**
+ * The home page's shelves (R6): a signed-in parent's child, or an age for everyone else. The
+ * session cookie is passed on when there is one. Null when the API is away; a child id that is
+ * not the parent's also gives null, and the page falls back to the default age.
+ */
+export async function getHomeFeed(query: {
+  age?: number;
+  child?: string;
+}): Promise<HomeFeedResponse | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const params = new URLSearchParams();
+  if (query.age !== undefined) params.set('age', String(query.age));
+  if (query.child) params.set('child', query.child);
+  try {
+    const response = await fetch(`${API_URL}/api/v1/recommendations/home?${params}`, {
+      headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {},
+      cache: 'no-store',
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return null;
+    return homeFeedResponseSchema.parse(await response.json());
+  } catch {
+    return null;
+  }
 }

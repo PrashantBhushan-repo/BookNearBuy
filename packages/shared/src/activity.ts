@@ -55,6 +55,36 @@ export const childShelvesResponseSchema = z.object({
 });
 export type ChildShelvesResponse = z.infer<typeof childShelvesResponseSchema>;
 
+// ---------------------------------------------------------------------------------------------
+// The home feed (stage R6): one request gives every shelf on the home page.
+
+/** The age shown to visitors who have not chosen one (and have no child on an account). */
+export const DEFAULT_HOME_AGE = 8;
+
+export const homeFeedQuerySchema = z.object({
+  /** Shelves for this age. Wins over a child: a parent may browse other ages. */
+  age: z.coerce.number().int().min(6).max(14).optional(),
+  /** One of the signed-in parent's children; the first one when missing. */
+  child: z.uuid().optional(),
+});
+
+export const homeFeedResponseSchema = z.object({
+  /** The signed-in parent's children, to switch between; empty for everyone else. */
+  children: z.array(z.object({ id: z.uuid(), nickname: z.string() })),
+  selected: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('child'),
+      childId: z.uuid(),
+      nickname: z.string(),
+      age: z.number().int(),
+    }),
+    z.object({ kind: z.literal('age'), age: z.number().int() }),
+  ]),
+  shelves: z.array(shelfSchema),
+  builtAt: z.string().nullable(),
+});
+export type HomeFeedResponse = z.infer<typeof homeFeedResponseSchema>;
+
 export const popularQuerySchema = z.object({
   age: z.coerce.number().int().min(6).max(14),
   limit: z.coerce.number().int().min(1).max(50).default(12),

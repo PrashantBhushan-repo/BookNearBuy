@@ -79,6 +79,7 @@ Rules:
 | `Badge` | Offer type (Borrow, New, Used, Rent) or Stale, always icon plus word |
 | `PriceTag`, `DistanceTag`, `FreshnessTag` | Formatted ₹, km and minutes, and how old the data is |
 | `Tabs`, `Select`, `Menu`, `Dialog`, `Toast`, `TextField`, `CheckboxField` | Radix-based controls, keyboard and screen-reader ready |
+| `NavTabs` | Tabs that are links (each its own address, drawn on the server): the home page's child and age switchers |
 | `EmptyState`, `ErrorState`, `Skeleton` | Loading, nothing found, and failure |
 
 Reuse these. If a screen needs something new, add it to `packages/ui` with a test and a

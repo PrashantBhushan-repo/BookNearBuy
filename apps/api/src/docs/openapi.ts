@@ -4,6 +4,8 @@ import {
   bookListResponseSchema,
   editionLookupResponseSchema,
   healthResponseSchema,
+  homeFeedQuerySchema,
+  homeFeedResponseSchema,
   searchQuerySchema,
   searchResponseSchema,
   relatedBooksResponseSchema,
@@ -98,6 +100,22 @@ export function buildOpenApiDocument(): JsonSchema {
           summary: 'Most opened books lately, from anonymous counts',
           parameters: queryParameters(trendingQuerySchema),
           responses: { 200: json(relatedBooksResponseSchema, 'Books, most opened first') },
+        },
+      },
+      '/recommendations/home': {
+        get: {
+          summary:
+            'Every home-page shelf in one request: a signed-in parent’s child, or an age for anyone',
+          description:
+            'Lists are precomputed in Redis by the ML service; one Redis pipeline and one database ' +
+            'query build the page. The Server-Timing header gives both durations. With the session ' +
+            'cookie, opens on the first child (or `child`); `age` browses an age instead.',
+          parameters: queryParameters(homeFeedQuerySchema),
+          responses: {
+            200: json(homeFeedResponseSchema, 'Shelves, in order, each book once'),
+            400: problem('A parameter is out of range'),
+            404: problem('`child` is not one of the signed-in parent’s children'),
+          },
         },
       },
       '/books/{slug}/related': {

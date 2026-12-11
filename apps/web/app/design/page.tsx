@@ -15,6 +15,7 @@ import {
   SearchResultSkeleton,
   Select,
   ShelfBook,
+  NavTabs,
   Tabs,
   TabsContent,
   TabsList,
@@ -232,6 +233,21 @@ export default function DesignPage() {
               Two used copies, from ₹180.
             </TabsContent>
           </Tabs>
+        </Specimen>
+
+        <Specimen title="NavTabs">
+          <NavTabs
+            label="Whose books"
+            tabs={[
+              { href: '/design#asha', label: 'Asha, 8', current: true },
+              { href: '/design#kabir', label: 'Kabir, 12', current: false },
+              { href: '/design#age', label: 'Browse by age', current: false },
+            ]}
+          />
+          <p className="mt-3 text-sm text-ink-soft">
+            Tabs that are links: each one is its own address. The home page uses them to switch
+            between children and ages.
+          </p>
         </Specimen>
 
         <Specimen
