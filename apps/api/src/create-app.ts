@@ -3,6 +3,7 @@ import fastifyCookie from '@fastify/cookie';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module.js';
+import { MetricsService } from './metrics/metrics.service.js';
 
 /** Builds the application without listening, so tests and `main.ts` configure it identically. */
 export async function createApp(
@@ -31,6 +32,16 @@ export async function createApp(
       { parseAs: 'string', bodyLimit: 10 * 1024 * 1024 },
       (_request, body, done) => done(null, body),
     );
+  // Every response's time, labelled by route template (never the full URL) for Prometheus.
+  const metrics = app.get(MetricsService);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onResponse', async (request, reply) => {
+      const route = request.routeOptions.url;
+      if (route === '/api/v1/metrics') return;
+      metrics.observeRequest(request.method, route, reply.statusCode, reply.elapsedTime / 1000);
+    });
   app.enableShutdownHooks();
   return app;
 }

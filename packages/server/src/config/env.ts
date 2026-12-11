@@ -46,6 +46,14 @@ export const apiEnvSchema = baseEnvSchema.extend({
         .filter(Boolean),
     )
     .pipe(z.array(z.url())),
+  /**
+   * When set, GET /api/v1/metrics needs `Authorization: Bearer <METRICS_TOKEN>` (Prometheus sends
+   * it). Leave empty locally, where only Prometheus on this machine can reach the API.
+   */
+  METRICS_TOKEN: z
+    .string()
+    .default('')
+    .refine((value) => value === '' || value.length >= 24, 'must be empty or 24+ characters'),
 });
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 

@@ -1,8 +1,9 @@
 import { summariesByIds, type Database } from '@booknearbuy/server';
-import type { BookSummary, Shelf } from '@booknearbuy/shared';
+import type { BookSummary, Shelf, ShelfExperiment } from '@booknearbuy/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { DATABASE, REDIS } from '../infrastructure/infrastructure.module.js';
+import { MetricsService } from '../metrics/metrics.service.js';
 
 /** A shelf before it has books: where its books come from, and how to show it. */
 export interface ShelfPlan {
@@ -17,6 +18,8 @@ export interface ShelfPlan {
   fallback?: () => Promise<BookSummary[]>;
   /** Keeps only some books, e.g. those in the child's languages. */
   keep?: (book: BookSummary) => boolean;
+  /** The experiment and variant this shelf shows (R7); dropped if the list was not there. */
+  experiment?: ShelfExperiment;
 }
 
 export interface Feed {
@@ -43,6 +46,7 @@ export class FeedService {
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @Inject(REDIS) private readonly redis: Redis,
+    @Inject(MetricsService) private readonly metrics: MetricsService,
   ) {}
 
   async assemble(plans: ShelfPlan[]): Promise<Feed> {
@@ -68,8 +72,19 @@ export class FeedService {
         .slice(0, SHELF);
       if (fresh.length < MIN_BOOKS) return;
       fresh.forEach((book) => used.add(book.id));
-      shelves.push({ key: plan.key, title: plan.title, why: plan.why, books: fresh });
+      // A shelf filled from the catalogue fallback is not the variant, so it is not counted.
+      const experiment = plan.experiment && !direct[i] ? { experiment: plan.experiment } : {};
+      shelves.push({
+        key: plan.key,
+        title: plan.title,
+        why: plan.why,
+        books: fresh,
+        ...experiment,
+      });
     });
+    this.metrics.feedStore.observe({ store: 'redis' }, redisMs / 1000);
+    this.metrics.feedStore.observe({ store: 'db' }, dbMs / 1000);
+    if (builtAt === null && plans.some((plan) => plan.list)) this.metrics.feedWithoutLists.inc();
     return { shelves, builtAt, timing: { redis: redisMs, db: dbMs } };
   }
 

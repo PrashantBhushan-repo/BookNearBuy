@@ -8,6 +8,7 @@ import {
   homeFeedResponseSchema,
   searchQuerySchema,
   searchResponseSchema,
+  shelfClickSchema,
   relatedBooksResponseSchema,
   trendingQuerySchema,
 } from '@booknearbuy/shared';
@@ -115,6 +116,37 @@ export function buildOpenApiDocument(): JsonSchema {
             200: json(homeFeedResponseSchema, 'Shelves, in order, each book once'),
             400: problem('A parameter is out of range'),
             404: problem('`child` is not one of the signed-in parent’s children'),
+          },
+        },
+      },
+      '/experiments/clicks': {
+        post: {
+          summary: 'Counts one click on a book from a shelf in an experiment (R7)',
+          description:
+            'The body is only the experiment and the variant the shelf showed: no book, visit, ' +
+            'cookie or account. Nothing is counted when the browser sends Sec-GPC: 1. Accepted ' +
+            'only from the website itself (Origin checked).',
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: jsonSchema(shelfClickSchema, 'input') } },
+          },
+          responses: {
+            204: { description: 'Counted, or deliberately not counted' },
+            400: problem('Unknown experiment or variant'),
+            403: problem('Sent from another website'),
+          },
+        },
+      },
+      '/metrics': {
+        get: {
+          summary: 'Service metrics in Prometheus text format (R7)',
+          description:
+            'Request timings by route template, feed store timings, the age of the ' +
+            'recommendation lists and every queue’s depth. When METRICS_TOKEN is set, send it as ' +
+            'a bearer token.',
+          responses: {
+            200: { description: 'Prometheus exposition format', content: { 'text/plain': {} } },
+            401: problem('METRICS_TOKEN is set and the request did not carry it'),
           },
         },
       },

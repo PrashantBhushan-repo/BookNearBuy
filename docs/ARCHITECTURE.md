@@ -32,3 +32,13 @@ If a provider or the ML service is slow, only background work slows down.
 - `packages/shared` is safe for the browser: schemas and types.
 - `packages/server` is for the API and workers only: config, database, Redis.
 - `services/ml` is Python and talks to the rest through PostgreSQL and Redis.
+
+## Watching it run (R7)
+- **Metrics.** The API serves `/api/v1/metrics` and the ML service `/metrics/` in Prometheus
+  format: request timings by route template, feed store timings, list age, every queue's depth
+  and failed jobs (read from Redis by the API, so the worker exposes no port), ML job times.
+- **Prometheus and Grafana** run in Docker Compose under the `monitoring` profile, scrape both,
+  evaluate `infra/prometheus/alerts.yml` (tested by promtool in CI) and show one dashboard.
+- **Experiments.** A shelf can be in an experiment: the API picks a variant per page, counts an
+  impression in a Redis hash per day, the website reports clicks with only the experiment and
+  variant, and the worker copies the totals to `experiment_daily`. No identifier is involved.

@@ -470,3 +470,19 @@ export const workAlsoRead = pgTable(
     index('work_also_read_rank_idx').on(t.workId, t.rank),
   ],
 );
+
+/**
+ * Online experiments (R7): per day, experiment and variant, how often a shelf was shown and how
+ * often a book on it was clicked. Two totals, nothing per person, visit or device.
+ */
+export const experimentDaily = pgTable(
+  'experiment_daily',
+  {
+    day: date('day').notNull(),
+    experiment: text('experiment').notNull(),
+    variant: text('variant').notNull(),
+    impressions: integer('impressions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.experiment, t.variant] })],
+);

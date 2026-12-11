@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Privacy notice' };
  */
 export default function PrivacyPage() {
   return (
-    <AccountPage eyebrow="Last updated 7 December 2026" title="Privacy notice">
+    <AccountPage eyebrow="Last updated 11 December 2026" title="Privacy notice">
       <div className="flex flex-col gap-6 text-base text-ink [&_h2]:font-display [&_h2]:text-lg [&_p]:mt-2 [&_p]:text-ink-soft [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:text-ink-soft">
         <section>
           <h2>Who has an account</h2>
@@ -61,6 +61,17 @@ export default function PrivacyPage() {
             &ldquo;Readers who liked this also read&rdquo;; the rest of that shelf comes from
             public, anonymous reading lists (goodbooks-10k), not from anyone here. If your browser
             sends the Global Privacy Control signal, nothing is counted.
+          </p>
+        </section>
+        <section>
+          <h2>Testing a better shelf</h2>
+          <p>
+            Sometimes we try two ways of ordering a shelf, such as &ldquo;Popular for age 8&rdquo;,
+            to learn which one helps families find books. Each time the page loads, one of the two
+            is picked at random; nothing remembers which one you saw. We count only how often each
+            version was shown and how often a book on it was opened, per day, with no account,
+            child, book or device attached. With Global Privacy Control you always see the usual
+            shelf and nothing is counted.
           </p>
         </section>
         <section>

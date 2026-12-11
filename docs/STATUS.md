@@ -1,8 +1,9 @@
 # BookNearBuy: status
 
 ## Current stage
-**R6 (feed serving and home page): built 2026-12-11** on `feature/r6-feed-home`.
-F1 to F5, R1 to R5 and feature A (book review tool) are done and merged into `main`.
+**R7 (experiments and monitoring): built 2026-12-11** on `feature/r7-experiments-monitoring`.
+F1 to F5, R1 to R6 and feature A (book review tool) are done and merged into `main`. R7 is the
+last recommendation stage.
 
 Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
 CI is green.
@@ -62,6 +63,10 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | Mailpit (test inbox) | http://localhost:8025: every email the app sends locally lands here |
 | Adminer | http://localhost:8080 (server `postgres`, user and database `booknearbuy`, password from `.env`) |
 | Postgres / Redis | 127.0.0.1:5432 / 127.0.0.1:6379 |
+| Shelf experiments | http://localhost:3000/admin/experiments (editors) |
+| API metrics | http://127.0.0.1:3001/api/v1/metrics; ML: http://127.0.0.1:8000/metrics/ |
+| Prometheus | http://localhost:9095 (alerts at `/alerts`), with `--profile monitoring` |
+| Grafana | http://localhost:3005, dashboard "BookNearBuy service" (no sign-in locally) |
 | S3 (SeaweedFS) | http://127.0.0.1:8333, bucket `booknearbuy` (covers under `covers/`, raw answers under `raw/`) |
 
 ## Commands
@@ -77,7 +82,19 @@ pnpm catalogue reprocess        # after changing an age or language rule: re-che
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:studio` | Browse the database |
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
+| `docker compose --profile monitoring up -d` | Also start Prometheus and Grafana |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-11 (R7)
+- API 86 tests (13 new: random variants and totals-only counts, nothing under Global Privacy
+  Control, clicks with only experiment and variant, the admin report, statistics, metrics by
+  route template, the metrics token), worker 36 (the daily copy is idempotent), server 66,
+  shared 14, UI 59, web 12, Python 33 (the treatment list for every age; `/metrics/`).
+  Lint, type-check, format clean. promtool: config valid, alert tests pass.
+- Live: 50 home pages gave r2 24, r5 26; nothing tagged or counted with `Sec-GPC: 1`; a click
+  counted; the report says "Too early to call" (p 0.33, split p 0.78). Feed p50 14.6 ms,
+  p95 19.3 ms (100 requests). Prometheus scrapes api and ml; 8 rules healthy; Grafana shows
+  10 panels; `ApiDown` fired while the API was restarted.
 
 ## Verified on 2026-12-11 (R6)
 - API 73 tests (3 new: visitors' age feed with Server-Timing, a parent's child then browsing
@@ -205,6 +222,12 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
+- R7: variants are chosen per page, so one family can see both and effects that build up over
+  visits cannot be measured; that is the price of keeping no identifier. A real result needs
+  about 3,800 impressions per variant at a 10% click rate, so local numbers will always say
+  "too early". The two popular lists share most books (10 of the first 12 at age 8), so a
+  difference, if any, will be small. Alerts show in Prometheus but are not sent anywhere
+  (no Alertmanager). Earlier days in the report come from the worker's 5-minute copy.
 - Ages are still rule-based until an editor checks them: City of Glass (a teen novel) shows for
   age 8. The review tool now exists, but the 6,546 books have not been reviewed yet; the queue
   puts the riskiest first. The editorial adult list stays as a safety net.

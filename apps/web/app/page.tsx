@@ -9,6 +9,7 @@ import {
   formatAge,
 } from '@booknearbuy/ui';
 import Link from 'next/link';
+import { ExperimentClicks } from '../components/activity';
 import { SampleNote } from '../components/sample-note';
 import { SAMPLE_AREA, type SampleWork } from '../fixtures/sample-data';
 import { bookAgeLabel } from '../lib/books';
@@ -183,21 +184,30 @@ export default async function HomePage({ searchParams }: PageProps<'/'>) {
         {feed && feed.shelves.length > 0 ? (
           <>
             <FeedHeader feed={feed} now={now} />
-            {feed.shelves.map((shelf) => (
-              <BookShelf key={shelf.key} title={shelf.title} why={shelf.why}>
-                {shelf.books.map((book) => (
-                  <ShelfBook
-                    key={book.id}
-                    href={`/books/${book.slug}`}
-                    title={book.title}
-                    authors={book.authors}
-                    coverSrc={book.cover?.card}
-                    lang={book.language === 'en' ? undefined : book.language}
-                    meta={bookAgeLabel(book)}
-                  />
-                ))}
-              </BookShelf>
-            ))}
+            {feed.shelves.map((shelf) => {
+              const books = (
+                <BookShelf key={shelf.key} title={shelf.title} why={shelf.why}>
+                  {shelf.books.map((book) => (
+                    <ShelfBook
+                      key={book.id}
+                      href={`/books/${book.slug}`}
+                      title={book.title}
+                      authors={book.authors}
+                      coverSrc={book.cover?.card}
+                      lang={book.language === 'en' ? undefined : book.language}
+                      meta={bookAgeLabel(book)}
+                    />
+                  ))}
+                </BookShelf>
+              );
+              return shelf.experiment ? (
+                <ExperimentClicks key={shelf.key} experiment={shelf.experiment}>
+                  {books}
+                </ExperimentClicks>
+              ) : (
+                books
+              );
+            })}
           </>
         ) : (
           <SampleShelves now={now} />

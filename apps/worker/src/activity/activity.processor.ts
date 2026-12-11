@@ -5,7 +5,12 @@ import {
   type Database,
   type WorkerEnv,
 } from '@booknearbuy/server';
-import { ACTIVITY_QUEUE, AGGREGATE_ACTIVITY_JOB, PRUNE_ACTIVITY_JOB } from '@booknearbuy/shared';
+import {
+  ACTIVITY_QUEUE,
+  AGGREGATE_ACTIVITY_JOB,
+  FLUSH_EXPERIMENTS_JOB,
+  PRUNE_ACTIVITY_JOB,
+} from '@booknearbuy/shared';
 import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import {
   Inject,
@@ -18,8 +23,9 @@ import type { Job, Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { WORKER_ENV } from '../worker-env.js';
 import { ActivityAggregator } from './aggregator.js';
+import { flushExperiments } from './experiments.js';
 
-/** Schedules the two activity jobs once; restarting the worker updates, never duplicates, them. */
+/** Schedules the activity jobs once; restarting the worker updates, never duplicates, them. */
 @Injectable()
 export class ActivityScheduler implements OnApplicationBootstrap {
   constructor(@InjectQueue(ACTIVITY_QUEUE) private readonly queue: Queue) {}
@@ -34,6 +40,11 @@ export class ActivityScheduler implements OnApplicationBootstrap {
       PRUNE_ACTIVITY_JOB,
       { pattern: '30 3 * * *' },
       { name: PRUNE_ACTIVITY_JOB },
+    );
+    await this.queue.upsertJobScheduler(
+      FLUSH_EXPERIMENTS_JOB,
+      { every: 5 * 60_000 },
+      { name: FLUSH_EXPERIMENTS_JOB },
     );
   }
 }
@@ -55,6 +66,7 @@ export class ActivityProcessor extends WorkerHost implements OnApplicationShutdo
 
   async process(job: Job): Promise<unknown> {
     if (job.name === AGGREGATE_ACTIVITY_JOB) return this.aggregator.run();
+    if (job.name === FLUSH_EXPERIMENTS_JOB) return flushExperiments(this.redis, this.database);
     if (job.name === PRUNE_ACTIVITY_JOB)
       return { deleted: await pruneDailyCounts(this.database.db) };
     throw new Error(`Unknown activity job "${job.name}"`);

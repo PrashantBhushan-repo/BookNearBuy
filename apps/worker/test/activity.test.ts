@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
+  countExperiment,
   createDatabase,
   createRedis,
+  savedExperimentDays,
   relatedBooks,
   runMigrations,
   trendingBooks,
@@ -15,6 +17,7 @@ import type { StartedRedisContainer } from '@testcontainers/redis';
 import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ActivityAggregator, CONSUMER_GROUP } from '../src/activity/aggregator.js';
+import { flushExperiments } from '../src/activity/experiments.js';
 
 describe('anonymous activity counts', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -157,5 +160,21 @@ describe('anonymous activity counts', () => {
       [ids.charlie],
     );
     expect(rows).toEqual([{ views: 1 }]);
+  });
+
+  it('copies experiment totals to PostgreSQL, again and again without double counting', async () => {
+    const now = new Date('2026-12-11T10:00:00Z');
+    const shown = { experiment: 'popular-ranker', variant: 'r5', what: 'impressions' as const };
+    await countExperiment(redis, [shown, shown, { ...shown, variant: 'r2' }], now);
+    await countExperiment(redis, [{ ...shown, what: 'clicks' }], now);
+
+    expect(await flushExperiments(redis, database, now)).toEqual({ rows: 2 });
+    await flushExperiments(redis, database, now); // a second copy changes nothing
+    expect(await savedExperimentDays(database.db)).toEqual([
+      { day: '2026-12-11', experiment: 'popular-ranker', variant: 'r2', impressions: 1, clicks: 0 },
+      { day: '2026-12-11', experiment: 'popular-ranker', variant: 'r5', impressions: 2, clicks: 1 },
+    ]);
+    // The day's hash expires by itself, after the last copy has been taken.
+    expect(await redis.ttl('exp:counts:2026-12-11')).toBeGreaterThan(2 * 86_400);
   });
 });
