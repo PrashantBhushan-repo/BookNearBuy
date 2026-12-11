@@ -127,6 +127,17 @@ describe('recommendations from precomputed lists: /api/v1/recommendations', () =
     app = await createApp(env, { storage: createMemoryStorage() });
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
+    // On a cold CI runner the app's Redis connections (its own and one per queue) may still be
+    // opening, and a read past 300 ms falls back to the catalogue by design. Wait until the
+    // lists are served, so the tests below check the lists and not a slow start.
+    for (let i = 0; i < 40; i++) {
+      const warm = await app.inject({
+        method: 'GET',
+        url: '/api/v1/recommendations/popular?age=8',
+      });
+      if (warm.json().builtAt) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   });
 
   afterAll(async () => {
