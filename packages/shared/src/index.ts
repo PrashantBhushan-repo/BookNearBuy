@@ -7,3 +7,4 @@ export * from './activity.js';
 export * from './review.js';
 export * from './experiments.js';
 export * from './providers.js';
+export * from './offers.js';

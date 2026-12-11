@@ -892,3 +892,39 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
 2. What does rounding a location to 3 decimal places protect, and what does it cost the family?
 3. If we add bookshops that sign up with us to the same table as OpenStreetMap places, what
    does the ODbL ask of us, and why are prices not affected?
+
+## Stage N2: offers and provider portal (2026-12-11)
+
+**Concepts**
+- **Money as integers.** Binary floating point cannot store 0.1 exactly (0.1 + 0.2 is
+  0.30000000000000004). Storing paise as integers keeps sums and comparisons exact; convert to
+  rupees only for display.
+- **A natural unique key and upsert.** `unique (provider_id, edition_id, type)` says what "the
+  same offer" means. `insert ... on conflict do update` makes saving idempotent: the shop can
+  press Save twice, or a feed can send the same row daily, and there is still one offer.
+- **Detecting a real change in SQL.** `(old columns) is distinct from (new columns)` compares
+  rows and treats NULLs as equal to each other, unlike `=`. That one expression decides whether
+  `source_updated_at` moves.
+- **Authorisation by membership, not by id secrecy.** Knowing an offer's id is not enough: every
+  query is filtered by `provider_id`, which the server checked against `provider_members` for
+  the signed-in account. Places you do not manage answer 404, so a stranger cannot even
+  tell whether an offer id exists.
+- **Defence in depth.** The same rules live in Zod (friendly messages at the edge) and in CHECK
+  constraints (nothing can bypass them, including future bulk imports).
+- **Transactions with row locks.** Deciding a claim reads it `for update`, so two editors
+  pressing Approve at once cannot both add the place; the second sees "already approved".
+- **Async user flows.** An ISBN we do not have triggers a background lookup and a 202 answer.
+  The job id makes the lookup happen once, and its final state tells us whether retrying helps.
+
+**Decisions and trade-offs**
+- Direct writes from the portal (fast feedback) against queueing everything (uniform, but a
+  spinner for a one-row change). Bulk sources will queue.
+- Human verification of claims (slow, but stops anyone posting prices for a shop they do not
+  run) against automatic approval by email domain (most small shops have none).
+- Offers stored now, shown in N6: keeps this stage small and testable.
+
+**Questions you should be able to answer**
+1. Why does saving the same offer twice not create two rows, and which column tells you whether
+   the shop actually changed anything?
+2. Why do other places' offers answer 404 rather than 403?
+3. Why are prices stored as paise in an integer column instead of rupees in a decimal or float?

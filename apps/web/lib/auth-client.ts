@@ -11,6 +11,8 @@ export interface AuthResult {
   code?: string;
   /** Field name to message, for errors on specific fields. */
   fieldErrors: Record<string, string>;
+  /** The answer's body, for callers that need more than ok or not (check it with Zod). */
+  data?: unknown;
 }
 
 const FIELD_NAMES: Record<string, string> = {
@@ -32,9 +34,9 @@ export function postAuth(path: string, body: object = {}): Promise<AuthResult> {
   return callApi('POST', `auth/${path}`, body);
 }
 
-/** Any signed-in call from the browser: children, account. */
+/** Any signed-in call from the browser: children, account, the shop portal. */
 export async function callApi(
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: object,
 ): Promise<AuthResult> {
@@ -75,5 +77,6 @@ export async function callApi(
           : message,
     code: data.code,
     fieldErrors,
+    data,
   };
 }

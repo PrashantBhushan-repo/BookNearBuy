@@ -553,3 +553,101 @@ export const pincodes = pgTable('pincodes', {
   state: text('state'),
   location: geographyPoint('location').notNull(),
 });
+
+/**
+ * One way to get one edition at one place (stage N2): borrow, buy new or used, or rent.
+ * One row per place, edition and type. Written only through `upsertOffers` / `updateOffer`.
+ * Money is whole paise.
+ */
+export const offers = pgTable(
+  'offers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    editionId: uuid('edition_id')
+      .notNull()
+      .references(() => editions.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    pricePaise: integer('price_paise').notNull(),
+    depositPaise: integer('deposit_paise'),
+    rentalDays: smallint('rental_days'),
+    condition: text('condition'),
+    copies: smallint('copies'),
+    inStock: boolean('in_stock').notNull().default(true),
+    note: text('note'),
+    /** portal, csv, webhook or sync: how this offer reached us. */
+    source: text('source').notNull(),
+    /** When the place last changed the offer (a new price, stock). */
+    sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }).notNull(),
+    /** When the place last told us it is still right, even without a change. */
+    lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('offers_provider_edition_type_uq').on(t.providerId, t.editionId, t.type),
+    index('offers_edition_idx').on(t.editionId),
+    check('offers_type_ck', sql`${t.type} IN ('borrow', 'new', 'used', 'rent')`),
+    check('offers_source_ck', sql`${t.source} IN ('portal', 'csv', 'webhook', 'sync')`),
+    check(
+      'offers_condition_ck',
+      sql`${t.condition} IS NULL OR ${t.condition} IN ('like-new', 'good', 'fair')`,
+    ),
+    check('offers_price_ck', sql`${t.pricePaise} >= 0 AND coalesce(${t.depositPaise}, 0) >= 0`),
+    check('offers_rent_ck', sql`${t.type} <> 'rent' OR ${t.rentalDays} IS NOT NULL`),
+    check('offers_used_ck', sql`${t.type} <> 'used' OR ${t.condition} IS NOT NULL`),
+  ],
+);
+
+/** Who may manage a place's offers. Granted when an editor approves a claim. */
+export const providerMembers = pgTable(
+  'provider_members',
+  {
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('owner'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.accountId, t.providerId] }),
+    index('provider_members_provider_idx').on(t.providerId),
+    check('provider_members_role_ck', sql`${t.role} IN ('owner', 'staff')`),
+  ],
+);
+
+/**
+ * A request to manage a place: one already in our list (`provider_id`), or a new one described
+ * in `new_place`. An editor approves or rejects it; nothing is public until then.
+ */
+export const providerClaims = pgTable(
+  'provider_claims',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    providerId: uuid('provider_id').references(() => providers.id, { onDelete: 'cascade' }),
+    newPlace: jsonb('new_place'),
+    role: text('role').notNull(),
+    status: text('status').notNull().default('pending'),
+    reason: text('reason'),
+    decidedBy: uuid('decided_by').references(() => accounts.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('provider_claims_status_idx').on(t.status, t.createdAt),
+    index('provider_claims_account_idx').on(t.accountId),
+    check('provider_claims_status_ck', sql`${t.status} IN ('pending', 'approved', 'rejected')`),
+    check(
+      'provider_claims_target_ck',
+      sql`(${t.providerId} IS NULL) <> (${t.newPlace} IS NULL) OR ${t.status} = 'approved'`,
+    ),
+  ],
+);

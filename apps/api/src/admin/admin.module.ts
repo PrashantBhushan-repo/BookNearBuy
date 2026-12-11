@@ -12,6 +12,7 @@ import { Module } from '@nestjs/common';
 import { AdminTokenGuard } from './admin-token.guard.js';
 import { AdminController } from './admin.controller.js';
 import { EditorGuard } from './editor.guard.js';
+import { ClaimsController } from './claims.controller.js';
 import { EditorsController, ReviewController } from './review.controller.js';
 import { SameSiteGuard } from '../auth/guards.js';
 
@@ -27,7 +28,7 @@ import { SameSiteGuard } from '../auth/guards.js';
       { name: RECOMMENDATIONS_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
     ),
   ],
-  controllers: [AdminController, ReviewController, EditorsController],
+  controllers: [AdminController, ReviewController, EditorsController, ClaimsController],
   providers: [AdminTokenGuard, EditorGuard, SameSiteGuard],
 })
 export class AdminModule {}

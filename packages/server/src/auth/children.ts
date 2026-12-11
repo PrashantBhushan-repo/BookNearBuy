@@ -9,6 +9,7 @@ import {
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema.js';
+import { accountClaims, managedPlaces } from '../offers/portal-queries.js';
 import { toAccount } from './accounts.js';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -146,6 +147,11 @@ export async function exportAccount(
       withdrawnAt: consent.withdrawnAt?.toISOString() ?? null,
     })),
     activeSessions: sessions?.n ?? 0,
+    managedPlaces: (await managedPlaces(db, accountId)).map((p) => ({
+      name: p.name,
+      role: p.role,
+    })),
+    placeClaims: await accountClaims(db, accountId),
   };
 }
 

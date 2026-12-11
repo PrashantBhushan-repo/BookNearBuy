@@ -1,87 +1,373 @@
-import { Button, TextField, cn } from '@booknearbuy/ui';
-import { FileSpreadsheet } from 'lucide-react';
+import { OFFER_STALE_AFTER_HOURS, type Claim, type ManagedPlace } from '@booknearbuy/shared';
+import { Button, NavTabs, cn, formatAge, isStale } from '@booknearbuy/ui';
 import type { Metadata } from 'next';
-import { SampleNote } from '../../components/sample-note';
-import { getWork } from '../../lib/catalogue';
+import Link from 'next/link';
 import { CONTAINER } from '../../lib/layout';
-import { ListingRow } from './listing-row';
+import {
+  findPlacesToClaim,
+  getPlaceOffers,
+  getPortal,
+  getSignedInAccount,
+  type PlaceMatch,
+} from '../../lib/session';
+import { ClaimPlaceForm, NewPlaceForm } from './claim-forms';
+import { AddOfferForm, ConfirmAllButton, OfferRow } from './offer-forms';
 
-export const metadata: Metadata = { title: 'Your listings' };
+export const metadata: Metadata = { title: 'For shops and libraries' };
+export const dynamic = 'force-dynamic';
 
-const LISTINGS = [
-  {
-    workId: 'diary-of-a-wimpy-kid',
-    isbn13: '9780141324906',
-    type: 'new',
-    price: 299,
-    inStock: true,
-  },
-  {
-    workId: 'five-on-a-treasure-island',
-    isbn13: '9781444935011',
-    type: 'new',
-    price: 250,
-    inStock: true,
-  },
-  {
-    workId: 'harry-potter-philosophers-stone',
-    isbn13: '9781408855652',
-    type: 'new',
-    price: 399,
-    inStock: true,
-  },
-  { workId: 'wonder', isbn13: '9780552565974', type: 'new', price: 399, inStock: false },
-] as const;
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-export default function ProviderPortalPage() {
+const KIND_LABEL: Record<string, string> = {
+  library: 'Library',
+  bookstore: 'Bookshop',
+  stall: 'Book stall',
+};
+
+export default async function ProviderPortalPage({ searchParams }: PageProps<'/provider'>) {
+  const raw = await searchParams;
+  const account = await getSignedInAccount();
+  if (!account) return <SignedOut />;
+
+  const portal = await getPortal();
+  if (!portal) return <Unavailable />;
+
+  if (portal.places.length === 0) {
+    const q = first(raw.q)?.trim().slice(0, 100);
+    const pin = first(raw.pin)?.trim();
+    const matches =
+      q && q.length >= 2
+        ? await findPlacesToClaim(q, /^\d{6}$/.test(pin ?? '') ? pin : undefined)
+        : null;
+    return <ClaimStart claims={portal.claims} q={q} pin={pin} matches={matches} />;
+  }
+
+  const chosen =
+    portal.places.find((p) => p.id === first(raw.place)) ?? (portal.places[0] as ManagedPlace);
+  const q = first(raw.q)?.trim().slice(0, 100) || undefined;
+  const page = Math.max(1, Math.min(500, Number(first(raw.page)) || 1));
+  const offers = await getPlaceOffers(chosen.id, { q, page });
+  return <Dashboard places={portal.places} place={chosen} offers={offers} q={q} page={page} />;
+}
+
+function Intro() {
   return (
-    <div className={cn(CONTAINER, 'max-w-xl py-8')}>
-      <p className="label-caps text-ink-soft">Shop portal · preview</p>
-      <h1 className="mt-1 font-display text-xl tracking-tight">Ruled Margin Books</h1>
-      <p className="text-sm text-ink-soft">Dharampeth, Nagpur · 4 books listed</p>
-      <SampleNote className="mt-3">This shop is invented; nothing here is saved.</SampleNote>
+    <>
+      <p className="label-caps text-ink-soft">For shops and libraries</p>
+      <h1 className="mt-1 font-display text-2xl tracking-tight sm:text-3xl">
+        Tell families nearby which children&rsquo;s books you have
+      </h1>
+      <p className="mt-3 max-w-prose text-ink-soft">
+        Parents and teachers search BookNearBuy for a book and see every place that has it, nearest
+        first. List your books and prices here: it is free, we never take orders or payments, and
+        families come to you or call you.
+      </p>
+    </>
+  );
+}
 
-      <form className="mt-8 flex items-end gap-2" action="/provider">
-        <TextField
-          className="flex-1"
-          name="isbn"
-          label="Add a book"
-          placeholder="ISBN from the back cover"
-          inputMode="numeric"
-          hint="Scan or type the 13 digits. Title search works too."
-        />
-        <Button type="submit" size="lg" className="mb-7">
-          Find
+function SignedOut() {
+  return (
+    <div className={cn(CONTAINER, 'max-w-2xl py-10')}>
+      <Intro />
+      <ol className="mt-8 grid gap-4 border-t border-rule pt-6 text-sm sm:grid-cols-3">
+        {[
+          ['Create an account', 'With the email you use for the shop.'],
+          ['Find your place', 'Most libraries and bookshops are already on our map.'],
+          ['We check, you list', 'We call the number on your board, then you add books.'],
+        ].map(([title, text], index) => (
+          <li key={title}>
+            <span className="font-display text-xl text-accent-ink tabular">{index + 1}</span>
+            <p className="mt-1 font-medium text-ink">{title}</p>
+            <p className="text-ink-soft">{text}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Button asChild>
+          <Link href="/signup">Create an account</Link>
         </Button>
-      </form>
+        <Button asChild variant="secondary">
+          <Link href="/login?next=/provider">Sign in</Link>
+        </Button>
+      </div>
+    </div>
+  );
+}
 
-      <section aria-labelledby="listings" className="mt-6">
-        <div className="flex items-baseline justify-between">
-          <h2 id="listings" className="font-display text-lg">
-            Your listings
+function Unavailable() {
+  return (
+    <div className={cn(CONTAINER, 'max-w-2xl py-10')}>
+      <h1 className="font-display text-2xl tracking-tight">The portal is not answering</h1>
+      <p className="mt-3 text-ink-soft">Nothing is wrong on your side. Try again in a minute.</p>
+    </div>
+  );
+}
+
+const CLAIM_STATUS: Record<Claim['status'], string> = {
+  pending: 'Waiting for us to check',
+  approved: 'Approved',
+  rejected: 'Not approved',
+};
+
+function ClaimStart({
+  claims,
+  q,
+  pin,
+  matches,
+}: {
+  claims: Claim[];
+  q?: string;
+  pin?: string;
+  matches: PlaceMatch[] | null;
+}) {
+  const pendingIds = new Set(claims.filter((c) => c.status === 'pending').map((c) => c.providerId));
+  return (
+    <div className={cn(CONTAINER, 'max-w-2xl py-10')}>
+      <Intro />
+
+      {claims.length > 0 && (
+        <section aria-labelledby="your-requests" className="mt-8">
+          <h2 id="your-requests" className="font-display text-lg">
+            Your requests
           </h2>
-          <Button variant="quiet" size="sm" disabled>
-            <FileSpreadsheet aria-hidden />
-            Upload a spreadsheet
-          </Button>
+          <ul className="mt-2 border-t border-rule">
+            {claims.map((claim) => (
+              <li key={claim.id} className="border-b border-rule py-3">
+                <p className="font-medium text-ink">
+                  {claim.placeName}
+                  {claim.placeArea && <span className="text-ink-soft"> · {claim.placeArea}</span>}
+                </p>
+                <p className="text-sm text-ink-soft">
+                  {CLAIM_STATUS[claim.status]}, sent{' '}
+                  {formatAge(new Date(claim.createdAt), new Date())}
+                  {claim.reason && `: ${claim.reason}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {claims.some((c) => c.status === 'pending') && (
+            <p className="mt-3 text-sm text-ink-soft">
+              We call the phone number listed for the place to check it is yours, usually within two
+              working days. Then this page becomes your list of books.
+            </p>
+          )}
+        </section>
+      )}
+
+      <section aria-labelledby="find-place" className="mt-10">
+        <h2 id="find-place" className="font-display text-lg">
+          Find your place
+        </h2>
+        <form action="/provider" method="get" className="mt-3 flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="claim-q" className="text-sm font-medium text-ink">
+              Name
+            </label>
+            <input
+              id="claim-q"
+              name="q"
+              required
+              minLength={2}
+              defaultValue={q}
+              placeholder="Book World"
+              className="h-10 w-56 rounded-xs border border-rule-strong bg-card px-3 text-ink"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="claim-pin" className="text-sm font-medium text-ink">
+              PIN code
+            </label>
+            <input
+              id="claim-pin"
+              name="pin"
+              inputMode="numeric"
+              maxLength={6}
+              defaultValue={pin}
+              placeholder="440010"
+              className="h-10 w-28 rounded-xs border border-rule-strong bg-card px-3 tabular text-ink"
+            />
+          </div>
+          <Button type="submit">Search</Button>
+        </form>
+
+        {matches && (
+          <ul className="mt-4 border-t border-rule">
+            {matches.length === 0 && (
+              <li className="py-4 text-sm text-ink-soft">
+                No place called &ldquo;{q}&rdquo;. Try one word of the name, or add your place
+                below.
+              </li>
+            )}
+            {matches.map((place) => (
+              <li key={place.id} className="border-b border-rule py-3">
+                <p className="font-medium text-ink">{place.name}</p>
+                <p className="text-sm text-ink-soft">
+                  {[KIND_LABEL[place.kind] ?? place.kind, place.area, place.city]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                <div className="mt-2">
+                  {pendingIds.has(place.id) ? (
+                    <p className="text-sm text-ink-soft">Request sent; we will be in touch.</p>
+                  ) : (
+                    <ClaimPlaceForm providerId={place.id} name={place.name} />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="new-place" className="mt-10 border-t border-rule pt-6">
+        <h2 id="new-place" className="font-display text-lg">
+          My place is not listed
+        </h2>
+        <p className="mt-1 mb-4 text-sm text-ink-soft">
+          Tell us about it. Once we have checked it, it appears on BookNearBuy for families nearby.
+        </p>
+        <NewPlaceForm />
+      </section>
+    </div>
+  );
+}
+
+function Dashboard({
+  places,
+  place,
+  offers,
+  q,
+  page,
+}: {
+  places: ManagedPlace[];
+  place: ManagedPlace;
+  offers: Awaited<ReturnType<typeof getPlaceOffers>>;
+  q?: string;
+  page: number;
+}) {
+  const now = new Date();
+  const oldest = place.oldestVerifiedAt ? new Date(place.oldestVerifiedAt) : null;
+  const needsCheck = oldest ? isStale(oldest, OFFER_STALE_AFTER_HOURS, now) : false;
+  const pages = offers ? Math.max(1, Math.ceil(offers.total / offers.pageSize)) : 1;
+  const href = (extra: Record<string, string | undefined>) => {
+    const params = new URLSearchParams();
+    if (places.length > 1) params.set('place', place.id);
+    for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
+    const text = params.toString();
+    return text ? `/provider?${text}` : '/provider';
+  };
+
+  return (
+    <div className={cn(CONTAINER, 'max-w-2xl py-8')}>
+      {places.length > 1 && (
+        <NavTabs
+          label="Your places"
+          className="mb-6"
+          tabs={places.map((p) => ({
+            href: `/provider?place=${p.id}`,
+            label: p.name,
+            current: p.id === place.id,
+          }))}
+        />
+      )}
+      <p className="label-caps text-ink-soft">
+        Your {KIND_LABEL[place.kind]?.toLowerCase() ?? 'place'}
+      </p>
+      <h1 className="mt-1 font-display text-2xl tracking-tight">{place.name}</h1>
+      <p className="text-sm text-ink-soft">
+        {[place.area, place.city].filter(Boolean).join(', ')}
+        {' · '}
+        {place.offerCount === 1 ? '1 book listed' : `${place.offerCount} books listed`} ·{' '}
+        <Link
+          href={`/places/${place.slug}`}
+          className="text-accent-ink underline underline-offset-4"
+        >
+          See it as families do
+        </Link>
+      </p>
+
+      {oldest && (
+        <div
+          className={cn(
+            'mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xs border px-4 py-3',
+            needsCheck ? 'border-stale-ink/40 bg-stale-wash' : 'border-rule',
+          )}
+        >
+          <p className={cn('text-sm', needsCheck ? 'text-stale-ink' : 'text-ink-soft')}>
+            {needsCheck
+              ? `Some prices were last checked ${formatAge(oldest, now)}. Families see them as “may have changed”.`
+              : `All prices checked within the last week (oldest ${formatAge(oldest, now)}).`}
+          </p>
+          <ConfirmAllButton providerId={place.id} count={place.offerCount} />
         </div>
-        <ul className="mt-2 border-t border-rule">
-          {LISTINGS.map((listing) => {
-            const work = getWork(listing.workId);
-            if (!work) return null;
-            return (
-              <ListingRow
-                key={listing.isbn13}
-                title={work.title}
-                authors={work.authors}
-                isbn13={listing.isbn13}
-                type={listing.type}
-                price={listing.price}
-                inStock={listing.inStock}
-              />
-            );
-          })}
-        </ul>
+      )}
+
+      <div className="mt-6">
+        <AddOfferForm providerId={place.id} />
+      </div>
+
+      <section aria-labelledby="listings" className="mt-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 id="listings" className="font-display text-lg">
+            Your books
+          </h2>
+          <form action="/provider" method="get" className="flex items-end gap-2">
+            {places.length > 1 && <input type="hidden" name="place" value={place.id} />}
+            <label htmlFor="offer-q" className="sr-only">
+              Find in your books
+            </label>
+            <input
+              id="offer-q"
+              name="q"
+              defaultValue={q}
+              placeholder="Title or ISBN"
+              className="h-10 w-44 rounded-xs border border-rule-strong bg-card px-3 text-sm text-ink"
+            />
+            <Button type="submit" variant="secondary">
+              Find
+            </Button>
+          </form>
+        </div>
+
+        {!offers ? (
+          <p className="mt-4 text-sm text-ink-soft">Your list is not answering; try again soon.</p>
+        ) : offers.offers.length === 0 ? (
+          <p className="mt-4 border-t border-rule py-4 text-sm text-ink-soft">
+            {q
+              ? `None of your books match “${q}”.`
+              : 'No books yet. Add the first one above: the ISBN is enough to find it.'}
+          </p>
+        ) : (
+          <ul className="mt-2 border-t border-rule">
+            {offers.offers.map((offer) => (
+              <OfferRow key={offer.id} providerId={place.id} offer={offer} />
+            ))}
+          </ul>
+        )}
+
+        {pages > 1 && (
+          <nav aria-label="Pages of your books" className="mt-4 flex justify-between text-sm">
+            {page > 1 ? (
+              <Link
+                href={href({ q, page: String(page - 1) })}
+                className="text-accent-ink underline underline-offset-4"
+              >
+                Previous page
+              </Link>
+            ) : (
+              <span />
+            )}
+            {page < pages && (
+              <Link
+                href={href({ q, page: String(page + 1) })}
+                className="text-accent-ink underline underline-offset-4"
+              >
+                Next page
+              </Link>
+            )}
+          </nav>
+        )}
       </section>
     </div>
   );

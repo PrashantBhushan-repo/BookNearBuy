@@ -18,3 +18,5 @@ export * from './catalog/activity-counts.js';
 export * from './catalog/experiment-counts.js';
 export * from './catalog/book-review.js';
 export * from './providers/provider-queries.js';
+export * from './offers/offer-queries.js';
+export * from './offers/portal-queries.js';
