@@ -31,6 +31,9 @@ const CHANGED = sql`(o.price_paise, o.deposit_paise, o.rental_days, o.condition,
  *
  * One row per place, edition and type: saving again updates it. `last_verified_at` always moves
  * to `at` (the place has just told us); `source_updated_at` moves only when something changed.
+ *
+ * `onlyIfNewer` (webhooks, N4): messages can arrive out of order, so an offer we already know
+ * as of a later time is left alone. Skipped offers are not in the result.
  */
 export async function upsertOffers(
   db: Db,
@@ -38,6 +41,7 @@ export async function upsertOffers(
   rows: readonly ResolvedOffer[],
   source: OfferSource,
   at: Date,
+  options: { onlyIfNewer?: boolean } = {},
 ): Promise<{ id: string; created: boolean; changed: boolean }[]> {
   if (!rows.length) return [];
   const when = at.toISOString();
@@ -63,6 +67,7 @@ export async function upsertOffers(
                                else o.source_updated_at end,
       last_verified_at = excluded.last_verified_at,
       updated_at = now()
+    ${options.onlyIfNewer ? sql`where o.last_verified_at <= excluded.last_verified_at` : sql``}
     returning o.id, (xmax = 0) as created, (o.source_updated_at = ${when}::timestamptz) as changed`);
   return result.rows;
 }

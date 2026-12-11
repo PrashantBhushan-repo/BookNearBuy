@@ -964,3 +964,36 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
 2. A shop's full stock list has one row with a bad price. What happens to books missing from
    the file, and why?
 3. Why can the ISBN `9.78014E+12` not be repaired by the importer, and what should the shop do?
+
+## Stage N4: partner webhooks (2026-12-12)
+
+**Concepts**
+- **HMAC signatures.** HMAC-SHA256(secret, message) can only be produced by someone who knows the
+  secret, and any change to the message changes it. Signing `timestamp.body` and refusing old
+  timestamps stops a captured message from being replayed. The signature is checked over the raw
+  bytes (`rawBody`), before parsing: JSON re-serialised by us could differ from what was signed.
+- **Constant-time comparison.** `timingSafeEqual` takes the same time whether the first or the
+  last character differs, so an attacker cannot guess a signature byte by byte from timings.
+- **Key derivation.** Secret = HMAC(server key, endpoint id + version). Deterministic, so nothing
+  secret is stored; a new version is a new, unrelated secret.
+- **Idempotency.** Senders retry, so "exactly once" really means "at least once, made harmless":
+  the partner's `eventId` plus a unique key make a repeat a no-op. Redis is the fast check, the
+  database the lasting one; a fixed BullMQ job id makes queueing idempotent too.
+- **Ordering with timestamps.** Delivery order is not event order. A conditional upsert
+  (`do update ... where last_verified_at <= excluded.last_verified_at`) applies a message only
+  when it is newer than what we have: last-writer-wins by event time, not arrival time.
+- **Accept fast, process later.** The HTTP handler validates, records and queues, then answers
+  202; the work happens in a worker with retries, so slow writes never cause partner timeouts.
+
+**Decisions and trade-offs**
+- Derived secrets (no secret at rest, but one key protects all) against random stored secrets
+  (independent, but the table must be encrypted or treated as secret).
+- One address per place: simple to explain; chains with branches get one per branch.
+- Store the whole message (easy to see and re-run what happened, more rows) against storing only
+  counts.
+
+**Questions you should be able to answer**
+1. Why is the timestamp inside the signed text, and what attack does the 5-minute window stop?
+2. A partner's message is sent twice and a third, older message arrives last. Walk through what
+   each does to the offer and why the price ends up right.
+3. Why does the API check the signature against `rawBody` instead of `JSON.stringify(body)`?

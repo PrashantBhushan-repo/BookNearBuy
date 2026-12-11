@@ -1,4 +1,4 @@
-import type { ApiEnv, ObjectStorage } from '@booknearbuy/server';
+import { DEV_WEBHOOK_SIGNING_KEY, type ApiEnv, type ObjectStorage } from '@booknearbuy/server';
 import { STOCK_FILE_CONTENT_TYPES } from '@booknearbuy/shared';
 import fastifyCookie from '@fastify/cookie';
 import { NestFactory } from '@nestjs/core';
@@ -33,11 +33,16 @@ export async function createApp(
         },
   });
 
+  if (env.NODE_ENV === 'production' && env.WEBHOOK_SIGNING_KEY === DEV_WEBHOOK_SIGNING_KEY) {
+    throw new Error('Set WEBHOOK_SIGNING_KEY: the development key is public');
+  }
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(env, overrides),
     adapter,
     {
       logger: quiet ? false : undefined,
+      // Webhook signatures (N4) are computed over the exact bytes received.
+      rawBody: true,
     },
   );
   app.setGlobalPrefix('api/v1');

@@ -10,6 +10,8 @@ import {
   nearbyResponseSchema,
   pincodeLocationSchema,
   providerDetailSchema,
+  webhookAcceptedSchema,
+  webhookPayloadSchema,
   searchQuerySchema,
   searchResponseSchema,
   shelfClickSchema,
@@ -186,6 +188,34 @@ export function buildOpenApiDocument(): JsonSchema {
           responses: {
             200: json(nearbyResponseSchema, 'Places within the radius, nearest first'),
             400: problem('The point is outside India, or a parameter is out of range'),
+          },
+        },
+      },
+      '/webhooks/offers/{endpointId}': {
+        post: {
+          summary: "A partner's signed stock and price changes for its place (N4)",
+          description:
+            'Sign "<x-bnb-timestamp>.<raw body>" with HMAC-SHA256 using the place\'s secret from ' +
+            'the shop portal, and send it as `x-bnb-signature: v1=<hex>`. The timestamp (Unix ' +
+            'seconds) must be within 5 minutes of our clock. Prices are in paise. Sending the same ' +
+            '`eventId` again is safe; a message whose `occurredAt` is older than what we have for ' +
+            'an offer leaves it alone. Saved in the background; results show in the portal. ' +
+            'Guide: docs/WEBHOOKS.md.',
+          parameters: [
+            pathParameter('endpointId', 'From the shop portal'),
+            { name: 'x-bnb-timestamp', in: 'header', required: true, schema: { type: 'string' } },
+            { name: 'x-bnb-signature', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: jsonSchema(webhookPayloadSchema, 'input') } },
+          },
+          responses: {
+            202: json(webhookAcceptedSchema, 'Accepted and queued'),
+            200: json(webhookAcceptedSchema, 'Already received (same eventId)'),
+            400: problem('Signed correctly, but the message is not valid'),
+            401: problem('Missing, wrong or too old signature'),
+            404: problem('No such webhook address'),
           },
         },
       },

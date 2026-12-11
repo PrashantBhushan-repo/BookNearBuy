@@ -21,3 +21,4 @@ export * from './providers/provider-queries.js';
 export * from './offers/offer-queries.js';
 export * from './offers/portal-queries.js';
 export * from './offers/stock-imports.js';
+export * from './offers/webhooks.js';

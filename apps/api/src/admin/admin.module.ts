@@ -1,4 +1,4 @@
-import { CATALOG_JOB_OPTIONS, DEFAULT_JOB_OPTIONS } from '@booknearbuy/server';
+import { CATALOG_JOB_OPTIONS, DEFAULT_JOB_OPTIONS, WEBHOOK_JOB_OPTIONS } from '@booknearbuy/server';
 import {
   ACTIVITY_QUEUE,
   CATALOG_QUEUE,
@@ -6,6 +6,7 @@ import {
   NOTIFY_QUEUE,
   RECOMMENDATIONS_QUEUE,
   SYSTEM_QUEUE,
+  WEBHOOKS_QUEUE,
 } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
@@ -26,6 +27,7 @@ import { SameSiteGuard } from '../auth/guards.js';
       { name: NOTIFY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: ACTIVITY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: RECOMMENDATIONS_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
+      { name: WEBHOOKS_QUEUE, defaultJobOptions: WEBHOOK_JOB_OPTIONS },
     ),
   ],
   controllers: [AdminController, ReviewController, EditorsController, ClaimsController],

@@ -1,5 +1,4 @@
 import {
-  createImportRun,
   editionIdsByIsbn,
   finishStockImport,
   getStockImport,
@@ -11,16 +10,12 @@ import {
   type ResolvedOffer,
   type StockImportResult,
 } from '@booknearbuy/server';
-import {
-  CATALOG_QUEUE,
-  ENRICH_ISBN_JOB,
-  type ImportStockJob,
-  type StockImportProblem,
-} from '@booknearbuy/shared';
+import { CATALOG_QUEUE, type ImportStockJob, type StockImportProblem } from '@booknearbuy/shared';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { DATABASE, STORAGE } from '../catalog/catalog.tokens.js';
+import { IsbnLookups } from './isbn-lookups.js';
 import { StockFileError, parseStockFile, type StockRow } from './stock-file.js';
 
 /** Offers saved per statement, so one file never builds one huge query. */
@@ -45,12 +40,15 @@ const emptyResult = (): StockImportResult => ({
 @Injectable()
 export class StockImporter {
   private readonly logger = new Logger(StockImporter.name);
+  private readonly lookups: IsbnLookups;
 
   constructor(
     @Inject(DATABASE) private readonly database: Database,
     @Inject(STORAGE) private readonly storage: ObjectStorage,
-    @InjectQueue(CATALOG_QUEUE) private readonly catalogQueue: Queue,
-  ) {}
+    @InjectQueue(CATALOG_QUEUE) catalogQueue: Queue,
+  ) {
+    this.lookups = new IsbnLookups(database, catalogQueue);
+  }
 
   async importStock(job: ImportStockJob): Promise<StockImportResult> {
     const db = this.database.db;
@@ -122,7 +120,7 @@ export class StockImporter {
       }
     }
 
-    const lookups = await this.lookUp([...unknown.keys()]);
+    const lookups = await this.lookups.lookUp([...unknown.keys()], 'Stock file');
     for (const [isbn13, isbnRows] of unknown) {
       const canWait = lookups.get(isbn13) ?? false;
       for (const row of isbnRows) {
@@ -143,36 +141,6 @@ export class StockImporter {
           'minutes to add it.'
         : 'Not in Open Library, or not a book for children aged 6 to 14, so it was not added.',
     };
-  }
-
-  /**
-   * Queues one lookup per new ISBN, shared with the portal form (same job id). Answers, per ISBN,
-   * whether a lookup is still to come; false when an earlier one already ran and found nothing.
-   */
-  private async lookUp(isbns: string[]): Promise<Map<string, boolean>> {
-    const answer = new Map<string, boolean>();
-    const toQueue: string[] = [];
-    for (const isbn13 of isbns) {
-      const existing = await this.catalogQueue.getJob(`portal-isbn-${isbn13}`);
-      const state = existing ? await existing.getState() : null;
-      const finished = state === 'completed' || state === 'failed';
-      answer.set(isbn13, !finished);
-      if (!existing) toQueue.push(isbn13);
-    }
-    if (!toQueue.length) return answer;
-    const run = await createImportRun(this.database.db, {
-      kind: 'isbn',
-      label: `Stock file: ${toQueue.length} new ISBN${toQueue.length === 1 ? '' : 's'}`,
-      jobsTotal: toQueue.length,
-    });
-    await this.catalogQueue.addBulk(
-      toQueue.map((isbn13) => ({
-        name: ENRICH_ISBN_JOB,
-        data: { runId: run.id, isbn13 },
-        opts: { jobId: `portal-isbn-${isbn13}` },
-      })),
-    );
-    return answer;
   }
 
   /**
