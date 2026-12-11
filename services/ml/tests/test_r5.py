@@ -102,6 +102,15 @@ def test_the_build_writes_one_list_per_declared_profile() -> None:
     assert picked[0] == "dog"  # the ticked interest outweighs plain popularity
 
 
+def test_the_build_writes_the_experiment_treatment_for_every_age() -> None:
+    hybrid = HybridInputs([], {}, vectors(), R5Params(mmr_lambda=0.7), None)
+    lists = build_lists(catalogue(), pd.Series(dtype=float), Params(), hybrid)
+    # R7's "popular-ranker" experiment: the R5 ranking for an age alone, even with no profiles.
+    assert "teen" not in lists["popular-r5:9"]
+    assert "teen" in lists["popular-r5:13"]
+    assert set(lists["popular-r5:9"]) <= set(lists["popular:9"])
+
+
 def test_declared_profiles_reads_only_what_parents_declared(database: str) -> None:
     with psycopg.connect(database) as conn:
         account = conn.execute(

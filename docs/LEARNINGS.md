@@ -800,3 +800,52 @@ lists the ML service precomputed, in about 15 ms.
 2. What does the Server-Timing header tell you that the total response time does not?
 3. Why are the age and child switchers links rather than buttons that change state in the
    browser, and what does that mean for privacy?
+
+## Stage R7: experiments and monitoring (2026-12-11)
+
+**What it is.** The "Popular for age N" shelf is now an online experiment: each page shows R2's
+order or R5's ranking at random, and we count per day how often each was shown and clicked.
+Prometheus and Grafana watch the service: feed speed, list freshness, queues and the ML jobs.
+
+**Concepts and decisions**
+- **Offline wins are hypotheses.** R5 beat R2 on goodbooks readers (adults). Whether families
+  open more children's books from it can only be measured online, by showing both.
+- **A/B testing without tracking.** The textbook design puts each user in a fixed bucket by
+  hashing their id. We will not create an id for children (DPDP s.9(3)), so the variant is
+  chosen per page and forgotten. Each page view is an independent trial; we lose effects that
+  build over repeat visits, and we gain that nothing about a person exists.
+- **Impressions and clicks as proportions.** The click rate is clicks / impressions. Compare
+  two with a pooled two-proportion z-test; show each with a **Wilson interval**, which stays in
+  0 to 1 when clicks are few.
+- **Sample ratio mismatch.** With 50/50 assignment the impressions should split evenly. A
+  chi-square test on the split catches broken counting (a variant that errors more, a bot)
+  before anyone trusts a rate.
+- **Power.** To notice a 20% lift on a 10% click rate (80% of the time, at 5%) needs about
+  3,841 impressions per variant. Below that the report says "too early", because a gap in a
+  small sample is mostly chance, and peeking until p < 0.05 inflates false wins.
+- **Idempotent counting.** Redis keeps the day's running total; the worker copies it with
+  `greatest(old, new)`. Running the copy twice, or after a crash, gives the same table.
+- **The four golden signals.** Latency (request histogram by route template), traffic
+  (request rate), errors (5xx share), saturation (queue depth). Plus what is specific to us:
+  how old the lists are, feeds that fell back to the catalogue, ML job durations.
+- **Histograms, not averages.** Prometheus histograms count requests per time bucket, so p95
+  can be computed over any window and summed across instances. An average hides the slow tail.
+- **Label cardinality.** Each label value is a new time series. Labels use route templates
+  (`/books/:slug`), never URLs or ids: that keeps Prometheus small and keeps people out of it.
+- **Alerts as code, tested.** Rules live in `infra/prometheus/alerts.yml` with promtool tests
+  that check they fire, and stay quiet, at the right minute. CI runs them.
+
+**Trade-offs**
+- Per-page randomisation (privacy) over per-user buckets (measures long-term effects).
+- Shelf-level clicks (enough for rates) over book-level (finer, but more data).
+- The API reports the worker's queues instead of a metrics port on the worker: simpler, but
+  queue numbers disappear if the API is down (and `ApiDown` fires).
+- No Alertmanager yet: alerts are visible in Prometheus, not sent.
+
+**Questions you should be able to answer**
+1. Why do we choose the variant per page instead of per family, and what can that design not
+   measure?
+2. Why does the report check the 50/50 split before it looks at click rates?
+3. Why is `route="/books/:slug"` a good metric label and `url="/books/matilda-ol45883w"` a bad
+   one?
+

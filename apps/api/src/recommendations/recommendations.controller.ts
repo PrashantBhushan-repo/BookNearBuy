@@ -27,6 +27,8 @@ import {
 import type { FastifyReply } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { hasPrivacySignal } from '../experiments/experiments.controller.js';
+import { ExperimentsService } from '../experiments/experiments.service.js';
 import { OptionalSessionGuard, SessionGuard, type RequestWithAccount } from '../auth/guards.js';
 import { validate } from '../common/validate.js';
 import { DATABASE, REDIS } from '../infrastructure/infrastructure.module.js';
@@ -45,6 +47,7 @@ export class RecommendationsController {
     @Inject(DATABASE) private readonly database: Database,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(FeedService) private readonly feeds: FeedService,
+    @Inject(ExperimentsService) private readonly experiments: ExperimentsService,
   ) {}
 
   /** Most suitable books for an age: GET /recommendations/popular?age=8 */
@@ -96,9 +99,13 @@ export class RecommendationsController {
     if (childId && age === undefined && !child) throw new NotFoundException('No such child');
 
     const shownAge = child ? shelfAgeOf(child) : (age ?? DEFAULT_HOME_AGE);
+    const assign = this.experiments.assigner(hasPrivacySignal(request));
     const feed = await this.feeds.assemble(
-      child ? childPlans(this.database.db, child) : agePlans(this.database.db, shownAge),
+      child
+        ? childPlans(this.database.db, child, assign)
+        : agePlans(this.database.db, shownAge, assign),
     );
+    await this.experiments.countShown(feed.shelves);
     reply.header('Server-Timing', serverTiming(feed.timing));
     reply.header('Cache-Control', 'private, no-store');
     return {
@@ -126,7 +133,9 @@ export class RecommendationsController {
       ? await findChild(this.database.db, request.account.id, validate(z.uuid(), id))
       : null;
     if (!child) throw new NotFoundException('No such child on your account');
-    const feed = await this.feeds.assemble(childPlans(this.database.db, child));
+    const assign = this.experiments.assigner(hasPrivacySignal(request));
+    const feed = await this.feeds.assemble(childPlans(this.database.db, child, assign));
+    await this.experiments.countShown(feed.shelves);
     reply.header('Server-Timing', serverTiming(feed.timing));
     return { shelves: feed.shelves, builtAt: feed.builtAt };
   }

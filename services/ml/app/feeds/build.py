@@ -6,6 +6,7 @@ Lists (all limited to books that suit the age):
   rec:<build>:interest:<interest>:<age>     best books matching one interest
   rec:<build>:lang:<language>:<age>         best books with an edition in one language
   rec:<build>:profile:<hash>                R5: "Picked for <name>", one per declared profile
+  rec:<build>:popular-r5:<age>              R7 experiment: the R5 ranking for an age alone
 A new build is written under a new id, then `rec:current` is switched to it in one step, so a
 reader never sees half a build. Old builds expire on their own.
 """
@@ -100,7 +101,7 @@ def build_lists(
         for language in LANGUAGES:
             in_language = [w for w in ranked if language in languages_of[w]]
             lists[f"lang:{language}:{age}"] = in_language[:SHELF_SIZE]
-    if hybrid is not None and hybrid.profiles:
+    if hybrid is not None:
         lists.update(profile_lists(model, indexed, reads, hybrid))
     return {key: ids for key, ids in lists.items() if ids}
 
@@ -108,7 +109,10 @@ def build_lists(
 def profile_lists(
     base: ProfileRecommender, indexed: pd.DataFrame, reads: pd.Series, hybrid: HybridInputs
 ) -> dict[str, list[str]]:
-    """One R5 list per declared profile, under the profile's hashed key."""
+    """
+    One R5 list per declared profile, under the profile's hashed key, and the R7 experiment's
+    treatment: popular-r5:<age>, the R5 ranking for an age alone (no languages or interests).
+    """
     signals = Signals(base, indexed, reads, hybrid.also_read, hybrid.vectors)
     shipped = hybrid.params
     scorer: Ranker = (
@@ -122,10 +126,15 @@ def profile_lists(
         scorer,
         HybridParams(mmr_lambda=shipped.mmr_lambda, interest_boost=shipped.interest_boost),
     )
-    return {
+    lists = {
         p.key: model.for_profile(Profile(p.age, p.languages, (), (), p.interests), PROFILE_SIZE)
         for p in hybrid.profiles
     }
+    for age in AGES:
+        lists[f"popular-r5:{age}"] = model.for_profile(
+            Profile(age, frozenset(), (), (), ()), POPULAR_SIZE
+        )
+    return lists
 
 
 def load_also_read(url: str) -> dict[str, list[tuple[str, int]]]:

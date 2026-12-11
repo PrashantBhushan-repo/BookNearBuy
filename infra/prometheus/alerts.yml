@@ -1,0 +1,72 @@
+# Alert rules (R7). Each one names what a person should check first. Thresholds come from what
+# was measured: the home feed's p95 is about 20 ms, and lists are rebuilt every 60 minutes.
+groups:
+  - name: booknearbuy
+    rules:
+      - alert: ApiDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: The API has not answered Prometheus for 2 minutes.
+          check: Is `pnpm --filter @booknearbuy/api dev` running? Its log shows why it stopped.
+
+      - alert: MlServiceDown
+        expr: up{job="ml"} == 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: The ML service is down. Pages still work from the last lists, which age.
+          check: Start it with `uv run uvicorn app.main:app --port 8000` in services/ml.
+
+      - alert: RecommendationListsStale
+        expr: booknearbuy_recommendation_lists_age_seconds > 3 * 3600
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Recommendation lists are {{ $value | humanizeDuration }} old (rebuilt hourly).
+          check: The worker's rebuild-feeds job and the ML service's /feeds/rebuild log.
+
+      - alert: RecommendationListsMissing
+        expr: up{job="api"} == 1 unless on() booknearbuy_recommendation_lists_age_seconds
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: There are no recommendation lists; every page shows the catalogue's order.
+          check: Run the rebuild-feeds job; see docs/STATUS.md.
+
+      - alert: HomeFeedSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(
+            booknearbuy_http_request_duration_seconds_bucket{route="/api/v1/recommendations/home"}[5m]
+          ))) > 0.1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Home feed p95 is {{ $value | humanizeDuration }} (usually about 20 ms).
+          check: The feed store panel says whether Redis or PostgreSQL is slow.
+
+      - alert: ApiErrors
+        expr: |
+          sum(rate(booknearbuy_http_request_duration_seconds_count{status=~"5.."}[5m]))
+            / sum(rate(booknearbuy_http_request_duration_seconds_count[5m])) > 0.02
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: More than 2% of API responses are server errors.
+          check: The API log, by route, for the first error.
+
+      - alert: JobsFailing
+        expr: delta(booknearbuy_queue_jobs{state="failed"}[15m]) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: New failed jobs in the {{ $labels.queue }} queue in the last 15 minutes.
+          check: GET /api/v1/admin/queues/{{ $labels.queue }}/failed shows each error.
+
+      - alert: QueueBacklog
+        expr: booknearbuy_queue_jobs{state="waiting"} > 500
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: '{{ $value }} jobs waiting in {{ $labels.queue }} for 15 minutes.'
+          check: Is the worker running, and is one job type stuck or slow?

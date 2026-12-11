@@ -81,6 +81,14 @@ export default function AdminPage() {
           is live: check reading ages and hide books that are not right for children.
         </span>
       </p>
+      <p className="mt-1 text-sm">
+        <a href="/admin/experiments" className="text-accent-ink underline underline-offset-4">
+          Shelf experiments
+        </a>{' '}
+        <span className="text-ink-soft">
+          are live: which ordering of a shelf families open more books from.
+        </span>
+      </p>
       <SampleNote className="mt-3">Every row below is invented.</SampleNote>
 
       <section aria-labelledby="waiting" className="mt-10">

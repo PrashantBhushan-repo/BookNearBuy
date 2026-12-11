@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bookSummarySchema } from './catalog.js';
+import { shelfExperimentSchema } from './experiments.js';
 
 /**
  * Anonymous activity. Nothing here identifies a person: no account, no child, no IP address, no
@@ -45,6 +46,8 @@ export const shelfSchema = z.object({
   title: z.string(),
   why: z.string(),
   books: z.array(bookSummarySchema),
+  /** Set when this shelf is in an online experiment (R7): which one, and the variant shown. */
+  experiment: shelfExperimentSchema.optional(),
 });
 export type Shelf = z.infer<typeof shelfSchema>;
 

@@ -20,6 +20,8 @@ import {
 } from '@booknearbuy/server/testing';
 import {
   childShelvesResponseSchema,
+  experimentCountsKey,
+  experimentResultsResponseSchema,
   homeFeedResponseSchema,
   SESSION_COOKIE,
 } from '@booknearbuy/shared';
@@ -83,6 +85,8 @@ describe('recommendations from precomputed lists: /api/v1/recommendations', () =
     await redis.hset('rec:b1:meta', 'built_at', '2026-12-07T10:00:00Z');
     // Popular for age 8 also contains a Hindi book and one animal book (shown once only).
     await redis.rpush('rec:b1:popular:8', ...list(['p1', 'h1', 'p2', 'a1', 'p3', 'p4']));
+    // The R7 experiment's treatment list: the same books, so every shelf test holds either way.
+    await redis.rpush('rec:b1:popular-r5:8', ...list(['p1', 'h1', 'p2', 'a1', 'p3', 'p4']));
     await redis.rpush('rec:b1:interest:animals:8', ...list(['a1', 'a2', 'a3', 'a4']));
     await redis.rpush('rec:b1:lang:hi:8', ...list(['h1', 'h2', 'h3']));
 
@@ -123,6 +127,17 @@ describe('recommendations from precomputed lists: /api/v1/recommendations', () =
     app = await createApp(env, { storage: createMemoryStorage() });
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
+    // On a cold CI runner the app's Redis connections (its own and one per queue) may still be
+    // opening, and a read past 300 ms falls back to the catalogue by design. Wait until the
+    // lists are served, so the tests below check the lists and not a slow start.
+    for (let i = 0; i < 40; i++) {
+      const warm = await app.inject({
+        method: 'GET',
+        url: '/api/v1/recommendations/popular?age=8',
+      });
+      if (warm.json().builtAt) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   });
 
   afterAll(async () => {
@@ -236,6 +251,116 @@ describe('recommendations from precomputed lists: /api/v1/recommendations', () =
   it('shows a child only to their own parent', async () => {
     expect((await get(`recommendations/children/${childId}`)).statusCode).toBe(401);
     expect((await get(`recommendations/children/${childId}`, otherSession)).statusCode).toBe(404);
+  });
+
+  describe('the popular-ranker experiment (R7)', () => {
+    const today = () => new Date().toISOString().slice(0, 10);
+    const impressions = async () => {
+      const hash = await redis.hgetall(experimentCountsKey(today()));
+      return {
+        r2: Number(hash['popular-ranker|r2|impressions'] ?? 0),
+        r5: Number(hash['popular-ranker|r5|impressions'] ?? 0),
+        clicks: Number(hash['popular-ranker|r5|clicks'] ?? 0),
+      };
+    };
+
+    it('shows each page one variant at random and counts only totals', async () => {
+      await redis.del(experimentCountsKey(today()));
+      const seen = { r2: 0, r5: 0 };
+      for (let i = 0; i < 40; i++) {
+        const feed = homeFeedResponseSchema.parse((await get('recommendations/home')).json());
+        const popular = feed.shelves.find((s) => s.key === 'popular');
+        expect(popular?.experiment?.name).toBe('popular-ranker');
+        seen[popular?.experiment?.variant as 'r2' | 'r5'] += 1;
+        // Only the popular shelf is in the experiment.
+        expect(feed.shelves.filter((s) => s.experiment)).toHaveLength(1);
+      }
+      expect(seen.r2).toBeGreaterThan(0);
+      expect(seen.r5).toBeGreaterThan(0);
+      expect(await impressions()).toMatchObject(seen);
+      // The hash holds totals only: nothing about a visitor, page or book.
+      const fields = Object.keys(await redis.hgetall(experimentCountsKey(today())));
+      expect(fields.every((f) => /^popular-ranker\|r[25]\|(impressions|clicks)$/.test(f))).toBe(
+        true,
+      );
+    });
+
+    it('leaves out and does not count browsers that send Global Privacy Control', async () => {
+      const before = await impressions();
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1/recommendations/home',
+        headers: { 'sec-gpc': '1' },
+      });
+      const feed = homeFeedResponseSchema.parse(response.json());
+      expect(feed.shelves[0]?.key).toBe('popular');
+      expect(feed.shelves.some((s) => s.experiment)).toBe(false);
+      expect(await impressions()).toEqual(before);
+    });
+
+    it('counts a click with only the experiment and variant, from our own site', async () => {
+      const click = (payload: object, headers: Record<string, string> = {}) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/experiments/clicks',
+          headers: {
+            'content-type': 'application/json',
+            origin: 'http://localhost:3000',
+            ...headers,
+          },
+          payload,
+        });
+      const before = (await impressions()).clicks;
+      expect((await click({ name: 'popular-ranker', variant: 'r5' })).statusCode).toBe(204);
+      expect(
+        (await click({ name: 'popular-ranker', variant: 'r5' }, { 'sec-gpc': '1' })).statusCode,
+      ).toBe(204);
+      expect((await click({ name: 'popular-ranker', variant: 'r9' })).statusCode).toBe(400);
+      expect((await click({ name: 'other', variant: 'r5' })).statusCode).toBe(400);
+      expect(
+        (await click({ name: 'popular-ranker', variant: 'r5' }, { origin: 'https://evil.example' }))
+          .statusCode,
+      ).toBe(403);
+      expect((await impressions()).clicks).toBe(before + 1);
+    });
+
+    it('reports each variant with its interval and tests, to admins only', async () => {
+      expect((await get('admin/experiments')).statusCode).toBe(401);
+      const response = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/experiments',
+        headers: { authorization: `Bearer ${TEST_ADMIN_TOKEN}` },
+      });
+      expect(response.statusCode).toBe(200);
+      const [result] = experimentResultsResponseSchema.parse(response.json()).experiments;
+      const counted = await impressions();
+      expect(result?.name).toBe('popular-ranker');
+      expect(result?.variants.map((v) => [v.variant, v.impressions])).toEqual([
+        ['r2', counted.r2],
+        ['r5', counted.r5],
+      ]);
+      expect(result?.variants[1]?.clicks).toBe(1);
+      expect(result?.pValue).not.toBeNull();
+      expect(result?.splitPValue).not.toBeNull();
+    });
+  });
+
+  it('gives Prometheus timings by route, the lists’ age and queue depths', async () => {
+    await get('recommendations/home');
+    const response = await get('metrics');
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/plain');
+    const text = response.body;
+    expect(text).toMatch(
+      /booknearbuy_http_request_duration_seconds_count\{method="GET",route="\/api\/v1\/recommendations\/home",status="200"\} \d+/,
+    );
+    expect(text).toMatch(/booknearbuy_feed_store_duration_seconds_count\{store="redis"\} \d+/);
+    expect(text).toMatch(/booknearbuy_recommendation_lists_age_seconds \d/);
+    expect(text).toContain('booknearbuy_queue_jobs{queue="activity",state="failed"} 0');
+    // Route templates only: a child id or a book never becomes a label.
+    await get(`recommendations/children/${childId}`, session);
+    expect((await get('metrics')).body).toContain('route="/api/v1/recommendations/children/:id"');
+    expect((await get('metrics')).body).not.toContain(childId);
   });
 
   it('falls back to the catalogue when the lists are not built yet', async () => {

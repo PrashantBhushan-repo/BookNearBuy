@@ -1,0 +1,53 @@
+# promtool test rules alerts.test.yml: checks the alerts fire, and stay quiet, as intended.
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: up{job="api"}
+        values: 1x90
+      # Lists 2 hours old and ageing by a minute each minute: over 3 hours from minute 61.
+      - series: booknearbuy_recommendation_lists_age_seconds
+        values: 7200+60x90
+      # One new failed job at minute 10; none after.
+      - series: booknearbuy_queue_jobs{queue="catalog",state="failed"}
+        values: 0x9 1x80
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: RecommendationListsStale
+        exp_alerts: [] # stale, but not yet for 10 minutes
+      - eval_time: 75m
+        alertname: RecommendationListsStale
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: Recommendation lists are 3h 15m 0s old (rebuilt hourly).
+              check: The worker's rebuild-feeds job and the ML service's /feeds/rebuild log.
+      - eval_time: 12m
+        alertname: JobsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, queue: catalog, state: failed }
+            exp_annotations:
+              summary: New failed jobs in the catalog queue in the last 15 minutes.
+              check: GET /api/v1/admin/queues/catalog/failed shows each error.
+      - eval_time: 40m
+        alertname: JobsFailing
+        exp_alerts: [] # an old failure still waiting in the dead-letter view is not news
+      - eval_time: 30m
+        alertname: RecommendationListsMissing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: up{job="api"}
+        values: 1x30
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RecommendationListsMissing
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: api }
+            exp_annotations:
+              summary: There are no recommendation lists; every page shows the catalogue's order.
+              check: Run the rebuild-feeds job; see docs/STATUS.md.

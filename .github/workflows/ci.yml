@@ -44,6 +44,14 @@ jobs:
       - name: Check Docker Compose file
         run: docker compose config --quiet
 
+      # The alert rules are code: check their syntax and that they fire (and stay quiet) as meant.
+      - name: Check Prometheus config and alert rules
+        run: |
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" -w /etc/prometheus \
+            --entrypoint promtool prom/prometheus:v3.15.0 check config prometheus.yml
+          docker run --rm -v "$PWD/infra/prometheus:/etc/prometheus:ro" -w /etc/prometheus \
+            --entrypoint promtool prom/prometheus:v3.15.0 test rules alerts.test.yml
+
       - name: Check formatting
         run: pnpm format:check
 

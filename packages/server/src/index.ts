@@ -15,4 +15,5 @@ export * from './auth/accounts.js';
 export * from './auth/secrets.js';
 export * from './auth/children.js';
 export * from './catalog/activity-counts.js';
+export * from './catalog/experiment-counts.js';
 export * from './catalog/book-review.js';

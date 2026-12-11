@@ -1,5 +1,6 @@
 import { listBooks, trendingBooks, type Database } from '@booknearbuy/server';
 import { INTEREST_NAMES, languageName, type Child } from '@booknearbuy/shared';
+import type { Assign } from '../experiments/experiments.service.js';
 import type { ShelfPlan } from './feed.service.js';
 import { profileKey, shelfAgeOf } from './profile-key.js';
 
@@ -14,8 +15,26 @@ export function classForAge(age: number): number {
   return Math.min(9, Math.max(1, age - 5));
 }
 
+/** No experiment: every shelf shows its usual list. */
+const NO_EXPERIMENT: Assign = () => undefined;
+
+/**
+ * The popular shelf's list. In the "popular-ranker" experiment (R7) a page shows either R2's
+ * popularity order (control) or the R5 ranking for the age; titles and copy stay the same, so
+ * families cannot tell which they got.
+ */
+function popularList(
+  age: number,
+  size: number,
+  assign: Assign,
+): Pick<ShelfPlan, 'list' | 'experiment'> {
+  const experiment = assign('popular-ranker');
+  const key = experiment?.variant === 'r5' ? `popular-r5:${age}` : `popular:${age}`;
+  return { list: { key, size }, ...(experiment ? { experiment } : {}) };
+}
+
 /** A child's shelves, from the profile the parent declared (R2 to R5). */
-export function childPlans(db: Db, child: Child): ShelfPlan[] {
+export function childPlans(db: Db, child: Child, assign: Assign = NO_EXPERIMENT): ShelfPlan[] {
   const age = shelfAgeOf(child);
   const languages = new Set([...child.languages, 'und']);
   const plans: ShelfPlan[] = [
@@ -29,7 +48,7 @@ export function childPlans(db: Db, child: Child): ShelfPlan[] {
       key: 'popular',
       title: `Popular for age ${age}`,
       why: 'The most-read books for this age, in the languages you chose.',
-      list: { key: `popular:${age}`, size: 60 },
+      ...popularList(age, 60, assign),
       fallback: () => listBooks(db, { age, limit: 40 }),
       keep: (book) => languages.has(book.language),
     },
@@ -61,14 +80,14 @@ export function childPlans(db: Db, child: Child): ShelfPlan[] {
 }
 
 /** Shelves for an age, for anyone: nothing about the visitor is used or kept. */
-export function agePlans(db: Db, age: number): ShelfPlan[] {
+export function agePlans(db: Db, age: number, assign: Assign = NO_EXPERIMENT): ShelfPlan[] {
   const schoolClass = classForAge(age);
   return [
     {
       key: 'popular',
       title: `Popular for age ${age}`,
       why: `The books readers of ${age} log most often, in every language we have.`,
-      list: { key: `popular:${age}`, size: 40 },
+      ...popularList(age, 40, assign),
       fallback: () => listBooks(db, { age, limit: 40 }),
     },
     {

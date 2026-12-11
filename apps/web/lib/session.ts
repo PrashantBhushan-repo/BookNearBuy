@@ -3,6 +3,7 @@ import {
   childListResponseSchema,
   childShelvesResponseSchema,
   childSchema,
+  experimentResultsResponseSchema,
   homeFeedResponseSchema,
   meResponseSchema,
   reviewListResponseSchema,
@@ -10,11 +11,12 @@ import {
   type Account,
   type Child,
   type ChildShelvesResponse,
+  type ExperimentResult,
   type HomeFeedResponse,
   type ReviewListResponse,
   type ReviewView,
 } from '@booknearbuy/shared';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001';
 
@@ -88,6 +90,14 @@ export function getReviewList(query: {
   );
 }
 
+/** Every experiment's totals and tests (R7), for a signed-in editor; null otherwise. */
+export function getExperimentResults(): Promise<ExperimentResult[] | null> {
+  return getWithSession(
+    'admin/experiments',
+    (data) => experimentResultsResponseSchema.parse(data).experiments,
+  );
+}
+
 /**
  * The home page's shelves (R6): a signed-in parent's child, or an age for everyone else. The
  * session cookie is passed on when there is one. Null when the API is away; a child id that is
@@ -101,9 +111,13 @@ export async function getHomeFeed(query: {
   const params = new URLSearchParams();
   if (query.age !== undefined) params.set('age', String(query.age));
   if (query.child) params.set('child', query.child);
+  // Global Privacy Control travels on to the API, which then leaves the page out of experiments.
+  const sent: Record<string, string> = {};
+  if ((await headers()).get('sec-gpc') === '1') sent['sec-gpc'] = '1';
+  if (token) sent.cookie = `${SESSION_COOKIE}=${token}`;
   try {
     const response = await fetch(`${API_URL}/api/v1/recommendations/home?${params}`, {
-      headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {},
+      headers: sent,
       cache: 'no-store',
       signal: AbortSignal.timeout(3_000),
     });

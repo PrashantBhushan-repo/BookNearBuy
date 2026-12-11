@@ -7,8 +7,10 @@ import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { DocsModule } from './docs/docs.module.js';
+import { ExperimentsModule } from './experiments/experiments.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InfrastructureModule } from './infrastructure/infrastructure.module.js';
+import { MetricsModule } from './metrics/metrics.module.js';
 import { RecommendationsModule } from './recommendations/recommendations.module.js';
 import { SearchModule } from './search/search.module.js';
 
@@ -23,6 +25,7 @@ export class AppModule {
           connection: { url: env.REDIS_URL },
           defaultJobOptions: DEFAULT_JOB_OPTIONS,
         }),
+        MetricsModule,
         HealthModule,
         CatalogModule,
         SearchModule,
@@ -30,6 +33,7 @@ export class AppModule {
         AdminModule,
         AuthModule,
         ActivityModule,
+        ExperimentsModule,
         RecommendationsModule,
       ],
     };
