@@ -928,3 +928,39 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
    the shop actually changed anything?
 2. Why do other places' offers answer 404 rather than 403?
 3. Why are prices stored as paise in an integer column instead of rupees in a decimal or float?
+
+## Stage N3: CSV and Excel stock import (2026-12-12)
+
+**Concepts**
+- **Parse, then validate, with one schema.** The file parser only turns cells into candidate
+  offers; `offerInputSchema` (the same one the portal form uses) decides what is valid. Two entry
+  points, one set of rules, so a file can never save what the form would refuse.
+- **Pure core, effectful shell.** `stock-file.ts` takes bytes and returns rows and problems with
+  no database or network, so it is tested in milliseconds; `StockImporter` wraps it with
+  storage, PostgreSQL and the queue.
+- **Claim check pattern.** Big payloads go to object storage and the job carries only a
+  reference (the import id). Redis stays small, retries read the same bytes, and the HTTP
+  request returns 202 at once.
+- **Idempotent bulk upserts.** Uploading the same file twice changes nothing but
+  `last_verified_at`, because the upsert compares old and new values (from N2).
+- **Spreadsheet realities.** Excel stores long numbers as floating point; once a CSV holds
+  `9.78014E+12` the ISBN's last digits are lost for good. Some locales save CSV with semicolons
+  and a byte order mark. An `.xlsx` file is a zip archive (it starts with `PK\x03\x04`), which
+  is a cheap first check before parsing.
+- **Fail safe on destructive steps.** "Full stock list" can mark many books out of stock, so it
+  runs only after a file with no failed rows, and it marks rather than deletes.
+
+**Decisions and trade-offs**
+- Queue the import (the shop waits a few seconds, but a 5,000-row file never times out a
+  request) instead of reading it in the API.
+- Waiting rows are not saved automatically after their lookup: simpler and predictable, at the
+  cost of asking the shop to upload again. Storing pending rows is possible later.
+- A small `.xlsx`-only reader over a full Excel library: fewer dependencies and less attack
+  surface, but no `.xls` and only the first sheet.
+
+**Questions you should be able to answer**
+1. Why does the upload answer 202 with the import, and where does the file live while the worker
+   reads it?
+2. A shop's full stock list has one row with a bad price. What happens to books missing from
+   the file, and why?
+3. Why can the ISBN `9.78014E+12` not be repaired by the importer, and what should the shop do?

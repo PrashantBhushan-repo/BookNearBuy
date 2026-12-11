@@ -6,6 +6,8 @@ import {
   experimentResultsResponseSchema,
   adminClaimSchema,
   offerListResponseSchema,
+  stockImportListSchema,
+  type StockImport,
   portalResponseSchema,
   type AdminClaim,
   type ClaimStatus,
@@ -151,6 +153,15 @@ export function getPlaceOffers(
   if (query.q) params.set('q', query.q);
   return getWithSession(`portal/places/${providerId}/offers?${params}`, (data) =>
     offerListResponseSchema.parse(data),
+  );
+}
+
+/** A managed place's latest stock file uploads (N3); null when not its manager. */
+export function getStockImports(providerId: string): Promise<StockImport[] | null> {
+  if (!/^[0-9a-f-]{36}$/.test(providerId)) return Promise.resolve(null);
+  return getWithSession(
+    `portal/places/${providerId}/imports`,
+    (data) => stockImportListSchema.parse(data).imports,
   );
 }
 

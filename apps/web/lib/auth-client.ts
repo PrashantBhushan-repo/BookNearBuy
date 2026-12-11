@@ -35,18 +35,27 @@ export function postAuth(path: string, body: object = {}): Promise<AuthResult> {
 }
 
 /** Any signed-in call from the browser: children, account, the shop portal. */
-export async function callApi(
+export function callApi(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: object,
 ): Promise<AuthResult> {
+  return send(path, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+/** Sends a file as the raw request body (stock files, N3), with its own content type. */
+export function uploadFile(path: string, file: Blob, contentType: string): Promise<AuthResult> {
+  return send(path, { method: 'POST', headers: { 'content-type': contentType }, body: file });
+}
+
+async function send(path: string, init: RequestInit): Promise<AuthResult> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1/${path}`, {
-      method,
-      headers: body ? { 'content-type': 'application/json' } : {},
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    response = await fetch(`/api/v1/${path}`, init);
   } catch {
     return {
       ok: false,

@@ -1,10 +1,10 @@
 # BookNearBuy: status
 
 ## Current stage
-**N2 (offers and provider portal): built 2026-12-11** on `feature/n2-offers-portal`.
-F1 to F5, R1 to R7, N1 and feature A (book review tool) are done and merged into `main`. Shops
-and libraries can now claim their place and list books with prices; families do not see offers
-until N6 (ranking and compare).
+**N3 (CSV and Excel stock import): built 2026-12-12** on `feature/n3-stock-import`.
+F1 to F5, R1 to R7, N1, N2 and feature A (book review tool) are done and merged into `main`.
+Shops and libraries can claim their place and list books with prices, one at a time or by
+uploading a .csv or .xlsx stock file; families do not see offers until N6 (ranking and compare).
 
 Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
 CI is green.
@@ -14,7 +14,7 @@ Audience: children aged 6 to 14 (decided 2026-12-02). Every book has a reading a
 ## What exists
 | Part | What it does now |
 |---|---|
-| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. **Book review** at `/admin/review` for editors: a queue of books to check (teen-only and rule-guessed ages first), approve, change the reading age, hide with a reason, show again, find by title. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week", **"Readers who liked this also read"** (R4: our own anonymous "opened together" counts first, then books the same public goodbooks-10k readers also read) and **"More like this"** (R3, books about similar things, in any language). The **home page is the feed** (R6): a signed-in parent sees "Books for <child>" with tabs to switch child or browse an age; visitors pick an age (links, nothing saved), with popular, most opened, four interests, Hindi and that age's NCERT class; "Lists updated N min ago". Book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. **Places near you** (N1): `/places` lists real libraries, bookshops and stalls from OpenStreetMap within 10 km of a PIN code or the rounded device location, nearest first, with tabs by kind; `/places/:slug` shows address, hours, phone, website, directions and where to correct it. The location chip looks PIN codes up for real. **Shop and library portal** (N2) at `/provider`: find your place and claim it (or describe a new one); after an editor approves at `/admin/claims`, add books by ISBN, change price and stock, remove, and confirm everything is still correct. Which shop has which book, and prices, are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
+| `apps/web` | Parent sign-up, sign-in, email confirmation, password reset, account page and privacy notice. **Book review** at `/admin/review` for editors: a queue of books to check (teen-only and rule-guessed ages first), approve, change the reading age, hide with a reason, show again, find by title. Children's profiles (add with consent, edit, delete), "Books for <name>" shelves limited to the child's age, data download and account deletion. Anonymous view and search-click counts (none with Global Privacy Control), "Most opened this week", **"Readers who liked this also read"** (R4: our own anonymous "opened together" counts first, then books the same public goodbooks-10k readers also read) and **"More like this"** (R3, books about similar things, in any language). The **home page is the feed** (R6): a signed-in parent sees "Books for <child>" with tabs to switch child or browse an age; visitors pick an age (links, nothing saved), with popular, most opened, four interests, Hindi and that age's NCERT class; "Lists updated N min ago". Book pages and **search** (typos forgiven, filters for age, kind, language, class, pages of results) read the **real catalogue** through the API, with sample books if the API is down. **Places near you** (N1): `/places` lists real libraries, bookshops and stalls from OpenStreetMap within 10 km of a PIN code or the rounded device location, nearest first, with tabs by kind; `/places/:slug` shows address, hours, phone, website, directions and where to correct it. The location chip looks PIN codes up for real. **Shop and library portal** (N2) at `/provider`: find your place and claim it (or describe a new one); after an editor approves at `/admin/claims`, add books by ISBN, change price and stock, remove, and confirm everything is still correct; **upload a stock file** (.csv or .xlsx, N3) and see what was added, updated, looked up or refused, row by row. Which shop has which book, and prices, are still **sample data**. Covers come from our own storage through `/covers/*`. `/status` shows API, DB and Redis health |
 | `apps/api` | NestJS + Fastify. Recommendations from Redis: `GET /recommendations/popular?age=`, `GET /recommendations/children/:id` (own child only, shelves from the declared profile). Anonymous activity: `POST /activity` (to a Redis stream), `GET /trending`, `GET /books/:slug/related`. `GET /books/:slug/similar` ("more like this", precomputed, overlapping ages, hidden books left out). Children: `/children` (list, add with consent, change, delete; own family only). Data rights: `/account/export`, `/account/delete`. Accounts: `/auth/signup`, `verify-email`, `resend-verification`, `login`, `logout`, `me`, `forgot-password`, `reset-password` (session cookie, rate limits, same-site check). Portal (session; only places you manage): `GET /portal`, `GET /portal/places?q=&pincode=`, `POST /portal/claims`, `GET/POST /portal/places/:id/offers`, `PATCH/DELETE /portal/places/:id/offers/:offerId`, `POST /portal/places/:id/offers/confirm`. Claims (editors): `GET /admin/claims?status=`, `POST /admin/claims/:id`. Places: `GET /providers/near?lat=&lng=&radius=&kind=&limit=`, `GET /providers/:slug`, `GET /locations/pincode/:pincode` (no-store; the point is never logged). Public: `GET /api/v1/health`, `/search` (cached in Redis for 2 minutes), `/books` (filters: age, kind, language, schoolClass, hasCover), `/books/:slug`, `/editions/:isbn`, `/covers/:editionId/:size.webp`, and `/openapi.json` (OpenAPI 3.1 description of the public routes). Book review (an editor's session or the admin token): `GET /admin/review/books?view=queue|reviewed|hidden&q=`, `GET/POST /admin/review/books/:id` (approve, set-age, hide, unhide; audit trail; queues one recommendation rebuild). Admin (bearer `ADMIN_API_TOKEN`): `PUT /admin/editors` (make an account an editor or take it back), start a seed, CSV import, ISBN lookups, reprocess; list imports; failed jobs per queue, retry one |
 | `apps/worker` | NestJS (no HTTP) + BullMQ. Queue `catalog`: seed pages, CSV imports, ISBN lookups, reprocessing (Open Library at about one request a second), places and PIN code imports (N1). Queue `catalog-covers`: copies each cover once into 3 WebP sizes plus a blurhash. Queue `notify`: sends account emails over SMTP. Queue `activity`: every 10 s turns raw events into anonymous counts and deletes them; nightly prune. Queue `recommendations`: asks the ML service to rebuild the lists at start-up and every hour, and to refresh book embeddings and "more like this" lists at start-up and every `CONTENT_REFRESH_HOURS` (24). Heartbeat on `system` |
 | `services/ml` | FastAPI: `GET /health`, `POST /feeds/rebuild` (recomputes every recommendation list into Redis, about 4 s; called by the worker hourly and about 10 s after a parent saves a child). Since R5 it also writes one **"Picked for <name>"** list per distinct declared profile (age, languages, interests), under `rec:<build>:profile:<hash of the profile>`, never a child id: candidates from R2, R3 and R4, ranked by a LightGBM LambdaRank model (`models/r5-ranker.txt`), the child's languages first, then a variety re-rank (MMR). `POST /content/refresh` (R3: embeds new or changed books with multilingual-e5-small into pgvector and rewrites "more like this"; first run about 3.5 min for 6,546 books, then about 6 s); since R4 the same call also rewrites "readers also read" (`work_also_read`, 46,200 rows for 1,155 books, about 12 s in all). Run it with `pnpm --filter @booknearbuy/ml dev`, which installs the optional `embed` group (PyTorch CPU). `pnpm --filter @booknearbuy/ml eval:r3` writes `reports/r3-content.md`; `eval:r4` (installs the optional `eval` group with `implicit`, about 3 hours for the ALS grid) writes `reports/r4-collaborative.md`; `eval:r5` (about 15 min) retrains the ranker and writes `models/r5-params.json`, `models/r5-ranker.txt` and `reports/r5-hybrid.md`. Offline work: `pnpm ml:data` builds the R1 dataset (our catalogue + goodbooks-10k), `pnpm ml:eval` scores recommenders and writes `services/ml/reports/r1-baselines.md`; `uv run python -m app.eval.tune_r2` tunes R2 and writes `services/ml/models/r2-params.json` and `reports/r2-popularity.md` |
@@ -96,6 +96,18 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose --profile monitoring up -d` | Also start Prometheus and Grafana |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-12 (N3)
+- New tests: worker 16 (parser: loose headers, rupee formats, ISBN-10 and Excel numbers, the
+  `9.78E+12` trap, semicolon files with a byte order mark, row numbers and fixes, repeated
+  ISBNs, missing columns, a real .xlsx; importer against Postgres: source `csv`, one lookup per
+  unknown ISBN, unchanged price keeps its date, a finished lookup reported, full stock list held
+  back by a bad row and applied after a clean one, an unreadable file recorded as failed),
+  API 1 (membership, wrong type 415, not a workbook 415, stored and queued, listed).
+  All suites pass; lint, type-check, format clean.
+- Live walk (Playwright): the template on the demo shop gave 2 added, 2 updated; a messy file
+  as a full stock list gave 2 updated, 2 refused with row numbers, nothing marked out of stock.
+  Phone width: no sideways scroll.
 
 ## Verified on 2026-12-11 (N2)
 - New tests: server 5 (upsert once per place, edition and type with honest dates; database
@@ -258,6 +270,10 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
+- N3: rows for books new to us must be uploaded again after the lookup (a minute or two); they
+  are not saved automatically. Uploaded files stay in storage with no clean-up yet. Only the
+  first sheet of a workbook is read, and old `.xls` files are refused. No email when an import
+  finishes (the portal shows it).
 - N2: families do not see offers yet (N6). Claims are checked by a person by phone, and there is
   no email to the person when a claim is decided (they see it on `/provider`). One account can
   run a place, but there is no way yet to invite staff. Offers for books an editor has hidden
@@ -326,7 +342,7 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
   because it runs the website without the API.
 - Shops, prices and distances are sample data in `apps/web/fixtures` until the N stages.
 - Covers download at about one a second, so the first seed takes a couple of hours to get them all.
-- CSV only; Excel files come with provider imports (N3).
+- Catalogue imports (admin) take CSV only; Excel is read for shop stock files (N3).
 - The Open Library rate limit is per worker process; more processes would need a shared limit in Redis.
 - No failed-jobs screen yet: the list is in the API and `pnpm catalogue failed` (admin stages).
 - Buttons that would redirect, save or upload only show a preview message.

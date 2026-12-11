@@ -22,6 +22,7 @@
     "csv-parse": "^7.0.3",
     "ioredis": "^5.11.1",
     "nodemailer": "^10.6.3",
+    "read-excel-file": "^9.3.25",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sharp": "^0.35.6",
@@ -31,6 +32,7 @@
     "@testcontainers/postgresql": "^12.2.2",
     "@testcontainers/redis": "^12.2.2",
     "@types/nodemailer": "^8.0.2",
-    "concurrently": "^10.0.7"
+    "concurrently": "^10.0.7",
+    "write-excel-file": "^4.1.12"
   }
 }

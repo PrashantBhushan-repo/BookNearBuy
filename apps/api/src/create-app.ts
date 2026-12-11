@@ -1,4 +1,5 @@
 import type { ApiEnv, ObjectStorage } from '@booknearbuy/server';
+import { STOCK_FILE_CONTENT_TYPES } from '@booknearbuy/shared';
 import fastifyCookie from '@fastify/cookie';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -62,6 +63,15 @@ export async function createApp(
         (_request, body, done) => done(null, body),
       );
   }
+  // Stock files (N3) from Excel arrive as bytes; the controller checks the size and the format.
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addContentTypeParser(
+      STOCK_FILE_CONTENT_TYPES.xlsx,
+      { parseAs: 'buffer', bodyLimit: 10 * 1024 * 1024 },
+      (_request, body, done) => done(null, body),
+    );
   // Every response's time, labelled by route template (never the full URL) for Prometheus.
   const metrics = app.get(MetricsService);
   app
