@@ -25,7 +25,8 @@ type Field =
   | 'condition'
   | 'copies'
   | 'inStock'
-  | 'note';
+  | 'note'
+  | 'url';
 
 /** Header text, lower-cased with everything but letters and digits removed, to a field. */
 const HEADER_ALIASES: Record<string, Field> = {
@@ -72,6 +73,12 @@ const HEADER_ALIASES: Record<string, Field> = {
   notes: 'note',
   remarks: 'note',
   comment: 'note',
+  url: 'url',
+  link: 'url',
+  weblink: 'url',
+  productlink: 'url',
+  producturl: 'url',
+  bookurl: 'url',
 };
 
 const TYPE_WORDS: Record<string, OfferType> = {
@@ -123,6 +130,8 @@ export interface StockRow {
   copies: number | null;
   inStock: boolean;
   note: string | null;
+  /** This book on the place's own website (N7). */
+  url: string | null;
 }
 
 export interface ParsedStockFile {
@@ -270,6 +279,7 @@ function readRow(
     copies,
     inStock,
     note: text(value('note')).slice(0, 140) || null,
+    url: text(value('url')) || null,
   });
   if (!checked.success) {
     const issue = checked.error.issues[0];
@@ -277,6 +287,8 @@ function readRow(
     if (field === 'rentalDays') return fail('A rental needs a "Rental days" value, such as 14.');
     if (field === 'condition')
       return fail('A used copy needs a condition: like new, good or fair.');
+    if (field === 'url')
+      return fail('The link should be a web address starting with https://, or left empty.');
     return fail(issue?.message ?? 'This row could not be read.');
   }
   const o = checked.data;
@@ -291,6 +303,7 @@ function readRow(
     copies: o.copies,
     inStock: o.inStock,
     note: o.note,
+    url: o.url,
   };
 }
 

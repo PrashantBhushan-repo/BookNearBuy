@@ -44,6 +44,7 @@ x-bnb-signature: v1=5d41402abc4b2a76b9719d911017c592...
 | `condition` | Needed for `used`: `like-new`, `good` or `fair`. |
 | `rentalDays` | Needed for `rent`. `depositPaise` is optional. |
 | `note` | Optional, up to 140 characters, shown to families. |
+| `url` | Optional. This book on your own website (https://…). Families who tap your website go straight there; a link on another site is ignored and they go to your home page. |
 
 ## 3. Sign it
 ```text

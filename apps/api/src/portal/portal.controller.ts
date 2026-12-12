@@ -17,6 +17,7 @@ import {
   editionIdByIsbn,
   getOffer,
   isProviderMember,
+  outboundReport,
   listProviderOffers,
   managedPlaces,
   searchPlacesByName,
@@ -37,6 +38,8 @@ import {
   offerInputSchema,
   offerListQuerySchema,
   offerPatchSchema,
+  OUTBOUND_REPORT_DAYS,
+  type OutboundReport,
   placeSearchQuerySchema,
   toIsbn13,
   type Claim,
@@ -211,6 +214,7 @@ export class PortalController {
           copies: input.copies,
           inStock: input.inStock,
           note: input.note,
+          url: input.url,
         },
       ],
       'portal',
@@ -315,6 +319,19 @@ export class PortalController {
       { jobId: `stock-${upload.id}` },
     );
     return upload;
+  }
+
+  /**
+   * Families we sent to this place in the last 30 days (N7): directions asked, website visits,
+   * and the books they asked about. Totals only, copied by the worker every few minutes.
+   */
+  @Get('places/:providerId/visits')
+  async visits(
+    @Req() request: RequestWithAccount,
+    @Param('providerId') rawId: string,
+  ): Promise<OutboundReport> {
+    const providerId = await this.memberPlace(request, rawId);
+    return outboundReport(this.database.db, providerId, OUTBOUND_REPORT_DAYS);
   }
 
   @Get('places/:providerId/imports')

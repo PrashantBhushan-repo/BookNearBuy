@@ -206,6 +206,7 @@ describe('stock file imports', () => {
           copies: 1,
           inStock: true,
           note: null,
+          url: null,
         },
       ],
       'portal',

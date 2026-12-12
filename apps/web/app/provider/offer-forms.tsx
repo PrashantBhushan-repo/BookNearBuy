@@ -77,6 +77,7 @@ export function AddOfferForm({ providerId }: { providerId: string }) {
       condition: type === 'used' ? get('condition') || null : null,
       copies: copies ? Number(copies) : null,
       note: get('note') || null,
+      url: get('url') || null,
     };
     setBusy(true);
     setError(undefined);
@@ -174,6 +175,17 @@ export function AddOfferForm({ providerId }: { providerId: string }) {
           maxLength={140}
           placeholder="Members only · Ask at the counter"
           error={fieldErrors.note}
+        />
+        <TextField
+          name="url"
+          label="This book on your website"
+          type="url"
+          inputMode="url"
+          maxLength={500}
+          placeholder="https://…"
+          hint="Optional. Families who tap your website go straight to this page if it is on your own site."
+          error={fieldErrors.url}
+          className="sm:col-span-2"
         />
       </div>
       {waiting && (

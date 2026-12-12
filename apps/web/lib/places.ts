@@ -139,13 +139,8 @@ export function originQuery(origin: Origin): string {
   return '';
 }
 
-/**
- * Directions on openstreetmap.org with only the destination filled in: the family's own point
- * never goes to another site in a link we build.
- */
-export function directionsUrl(place: { lat: number; lng: number }): string {
-  return `https://www.openstreetmap.org/directions?route=%3B${place.lat}%2C${place.lng}`;
-}
+/** Directions with only the destination filled in; the same rule the API redirects with (N7). */
+export { directionsUrl } from '@booknearbuy/shared';
 
 /** The place on the OpenStreetMap map, to see the streets around it. */
 export function mapUrl(place: { lat: number; lng: number }): string {

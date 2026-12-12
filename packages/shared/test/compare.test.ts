@@ -34,6 +34,7 @@ function offer(over: {
     condition: over.type === 'used' ? 'good' : null,
     copies: null,
     note: null,
+    url: null,
     source: over.source ?? 'portal',
     sourceUpdatedAt: hoursAgo(over.verifiedHoursAgo ?? 1),
     lastVerifiedAt: hoursAgo(over.verifiedHoursAgo ?? 1),

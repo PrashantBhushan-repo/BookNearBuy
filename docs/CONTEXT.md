@@ -99,7 +99,7 @@ PostgreSQL for nearly all data.
 - [x] N4 Webhooks
 - [x] N5 Scheduled sync, online sellers, rentals
 - [x] N6 Ranking engine and compare page
-- [ ] N7 Redirect and click tracking
+- [x] N7 Redirect and click tracking (built 2026-12-12)
 - [ ] R8 Local availability in recommendations (after N6)
 - [ ] N8 Hardening
 - [ ] L1 Deployment
@@ -231,4 +231,6 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
   precomputed into Redis by the ML service (worker triggers hourly), served by the API. A second
   Claude session had worked in the same folder; its work is saved on `wip/other-session-r2`.
   Child-safety fix: adult-audience tags and an editorial adult list exclude books.
-
+- 2026-12-12: N7 built: `/r/:offerId` redirects (directions, or the book on the seller's own
+  site), no referrer, counted only as anonymous daily totals per place and book (never under GPC);
+  offers gained an optional `url` through every write path; shops see "Sent your way" in the portal.

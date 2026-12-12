@@ -14,6 +14,7 @@ interface LiveOfferRow extends Record<string, unknown> {
   condition: LiveOffer['condition'];
   copies: number | null;
   note: string | null;
+  url: string | null;
   source: LiveOffer['source'];
   source_updated_at: string | Date;
   last_verified_at: string | Date;
@@ -51,7 +52,7 @@ export async function liveOffersForIsbn(
   const since = new Date(now.getTime() - HIDE_AFTER_DAYS * 86_400_000).toISOString();
   const result = await db.execute<LiveOfferRow>(sql`
     select o.id, o.type, o.price_paise, o.deposit_paise, o.rental_days, o.condition, o.copies,
-      o.note, o.source, o.source_updated_at, o.last_verified_at,
+      o.note, o.url, o.source, o.source_updated_at, o.last_verified_at,
       p.slug, p.name, p.kind, p.area, p.city, p.website,
       ST_Y(p.location::geometry) as lat, ST_X(p.location::geometry) as lng
     from offers o join providers p on p.id = o.provider_id
@@ -70,6 +71,7 @@ export async function liveOffersForIsbn(
     condition: r.condition,
     copies: r.copies,
     note: r.note,
+    url: r.url,
     source: r.source,
     sourceUpdatedAt: iso(r.source_updated_at),
     lastVerifiedAt: iso(r.last_verified_at),

@@ -2,6 +2,7 @@ import {
   createDatabase,
   createRedis,
   pruneDailyCounts,
+  pruneOutbound,
   type Database,
   type WorkerEnv,
 } from '@booknearbuy/server';
@@ -9,6 +10,7 @@ import {
   ACTIVITY_QUEUE,
   AGGREGATE_ACTIVITY_JOB,
   FLUSH_EXPERIMENTS_JOB,
+  FLUSH_OUTBOUND_JOB,
   PRUNE_ACTIVITY_JOB,
 } from '@booknearbuy/shared';
 import { InjectQueue, OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
@@ -24,6 +26,7 @@ import type { Redis } from 'ioredis';
 import { WORKER_ENV } from '../worker-env.js';
 import { ActivityAggregator } from './aggregator.js';
 import { flushExperiments } from './experiments.js';
+import { flushOutbound } from './outbound.js';
 
 /** Schedules the activity jobs once; restarting the worker updates, never duplicates, them. */
 @Injectable()
@@ -46,6 +49,12 @@ export class ActivityScheduler implements OnApplicationBootstrap {
       { every: 5 * 60_000 },
       { name: FLUSH_EXPERIMENTS_JOB },
     );
+    // Families sent to each place (N7): the portal's numbers are at most this far behind.
+    await this.queue.upsertJobScheduler(
+      FLUSH_OUTBOUND_JOB,
+      { every: 5 * 60_000 },
+      { name: FLUSH_OUTBOUND_JOB },
+    );
   }
 }
 
@@ -67,8 +76,12 @@ export class ActivityProcessor extends WorkerHost implements OnApplicationShutdo
   async process(job: Job): Promise<unknown> {
     if (job.name === AGGREGATE_ACTIVITY_JOB) return this.aggregator.run();
     if (job.name === FLUSH_EXPERIMENTS_JOB) return flushExperiments(this.redis, this.database);
+    if (job.name === FLUSH_OUTBOUND_JOB) return flushOutbound(this.redis, this.database);
     if (job.name === PRUNE_ACTIVITY_JOB)
-      return { deleted: await pruneDailyCounts(this.database.db) };
+      return {
+        deleted: await pruneDailyCounts(this.database.db),
+        outbound: await pruneOutbound(this.database.db),
+      };
     throw new Error(`Unknown activity job "${job.name}"`);
   }
 

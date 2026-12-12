@@ -41,6 +41,14 @@ export class MetricsService {
     registers: [this.registry],
   });
 
+  /** Families sent to a place (N7), by action and kind of destination; never by place or book. */
+  readonly outbound = new Counter({
+    name: 'booknearbuy_outbound_redirects_total',
+    help: 'Redirects to a place, by action, destination kind and whether the click was counted.',
+    labelNames: ['action', 'destination', 'counted'] as const,
+    registers: [this.registry],
+  });
+
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(ModuleRef) private readonly moduleRef: ModuleRef,

@@ -18,6 +18,7 @@ const PAGES = [
   ['/verify-email?token=short', 'verify-email-bad-link'],
   ['/privacy', 'privacy'],
   ['/account-deleted', 'account-deleted'],
+  ['/offer-gone?book=the-blue-umbrella', 'offer-gone'],
   ['/places?pin=440012', 'places'],
   ['/places?pin=440012&kind=library', 'places-libraries'],
 ] as const;

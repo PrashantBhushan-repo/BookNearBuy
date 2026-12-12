@@ -40,6 +40,9 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/admin/claims/:path*', destination: `${api}/api/v1/admin/claims/:path*` },
       // Partner feeds read on a schedule (N5), for editors.
       { source: '/api/v1/admin/syncs/:path*', destination: `${api}/api/v1/admin/syncs/:path*` },
+      // Sending a family to the place they picked (N7): the API counts the click and answers
+      // with a redirect. The browser's Sec-Fetch headers pass through, so only real clicks count.
+      { source: '/r/:offerId', destination: `${api}/api/v1/r/:offerId` },
       // Partners' signed messages (N4); the body passes through byte for byte.
       { source: '/api/v1/webhooks/:path*', destination: `${api}/api/v1/webhooks/:path*` },
     ];

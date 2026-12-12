@@ -70,6 +70,7 @@ describe('offers and the shop portal', () => {
     copies: 3,
     inStock: true,
     note: null,
+    url: null,
     ...extra,
   });
 

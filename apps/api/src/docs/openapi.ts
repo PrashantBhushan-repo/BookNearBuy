@@ -3,6 +3,7 @@ import {
   bookListQuerySchema,
   bookListResponseSchema,
   compareQuerySchema,
+  outboundQuerySchema,
   compareResponseSchema,
   editionLookupResponseSchema,
   healthResponseSchema,
@@ -271,6 +272,22 @@ export function buildOpenApiDocument(): JsonSchema {
             200: json(compareResponseSchema, 'Offers ranked for this point'),
             400: problem('Not a valid ISBN, half a point, or a point outside India'),
             404: problem('No edition with this ISBN'),
+          },
+        },
+      },
+      '/r/{offerId}': {
+        get: {
+          summary:
+            'Sends a family to the place they picked: directions to a shop or library, or the book on the seller site. Counts a real click as an anonymous daily total; sends no referrer',
+          parameters: [
+            pathParameter('offerId', 'An offer id from /editions/{isbn}/offers'),
+            ...queryParameters(outboundQuerySchema),
+          ],
+          responses: {
+            302: {
+              description:
+                'Location: the destination, or /offer-gone on the website when the offer is no longer listed',
+            },
           },
         },
       },

@@ -1,6 +1,7 @@
 import {
   BookCover,
   BookShelf,
+  Button,
   ShelfBook,
   EmptyState,
   ProviderCard,
@@ -8,7 +9,7 @@ import {
   formatDistance,
   formatInr,
 } from '@booknearbuy/ui';
-import type { BookSummary } from '@booknearbuy/shared';
+import { outboundPath, type BookSummary } from '@booknearbuy/shared';
 import { ArrowUpRight, Navigation, PackageSearch } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -44,18 +45,60 @@ export async function generateMetadata({ params }: PageProps<'/books/[id]'>): Pr
   return { title: book ? `${book.title} near you` : 'Book not found' };
 }
 
+/**
+ * Real offers link to our own /r/:id, which counts the click as a daily total for the place and
+ * redirects (N7). A new tab keeps the comparison open; no referrer reaches the place, because
+ * this page's address can hold the family's PIN code. Sample offers only say what would happen.
+ */
+function OfferAction({ offer, sample }: { offer: OfferView; sample: boolean }) {
+  const physical = offer.distanceKm !== undefined;
+  const label = physical ? 'Directions' : 'Go to seller';
+  const icon = physical ? <Navigation aria-hidden /> : <ArrowUpRight aria-hidden />;
+  const variant = physical ? 'secondary' : 'primary';
+  if (sample || !offer.id) {
+    return (
+      <PreviewAction
+        size="sm"
+        variant={variant}
+        message={
+          physical
+            ? `This will open directions to ${offer.provider.name}.`
+            : `This will take you to ${offer.provider.name} to buy it.`
+        }
+      >
+        {icon}
+        {label}
+      </PreviewAction>
+    );
+  }
+  return (
+    <Button asChild size="sm" variant={variant}>
+      <a
+        href={outboundPath(offer.id)}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        aria-label={`${label}: ${offer.provider.name} (opens in a new tab)`}
+      >
+        {icon}
+        {label}
+      </a>
+    </Button>
+  );
+}
+
 function OfferCard({
   offer,
   isbn,
   now,
   flag,
+  sample,
 }: {
   offer: OfferView;
   isbn: string;
   now: Date;
   flag?: string;
+  sample: boolean;
 }) {
-  const physical = offer.distanceKm !== undefined;
   return (
     <ProviderCard
       providerName={offer.provider.name}
@@ -76,20 +119,7 @@ function OfferCard({
       staleAfterHours={offer.provider.staleAfterHours}
       now={now}
       flag={flag}
-      action={
-        <PreviewAction
-          size="sm"
-          variant={physical ? 'secondary' : 'primary'}
-          message={
-            physical
-              ? `This will open directions to ${offer.provider.name}.`
-              : `This will take you to ${offer.provider.name} to buy it.`
-          }
-        >
-          {physical ? <Navigation aria-hidden /> : <ArrowUpRight aria-hidden />}
-          {physical ? 'Directions' : 'Go to seller'}
-        </PreviewAction>
-      }
+      action={<OfferAction offer={offer} sample={sample} />}
     />
   );
 }
@@ -102,11 +132,13 @@ function OfferList({
   isbn,
   now,
   flagId,
+  sample,
 }: {
   list: OfferView[];
   isbn: string;
   now: Date;
   flagId?: string;
+  sample: boolean;
 }) {
   const bands = groupByDistanceBand(list);
   const online = onlineOffers(list);
@@ -135,6 +167,7 @@ function OfferList({
                 isbn={isbn}
                 now={now}
                 flag={key(offer) === flagId ? 'Cheapest to own' : undefined}
+                sample={sample}
               />
             ))}
           </div>
@@ -145,6 +178,12 @@ function OfferList({
           <h3 className="label-caps flex items-center gap-3 text-ink-soft after:h-px after:flex-1 after:bg-rule">
             Online, delivered to you
           </h3>
+          {!sample && (
+            <p className="mt-2 text-sm text-ink-soft">
+              Each one opens the seller&rsquo;s own site in a new tab. Prices there can differ from
+              ours; ask a grown-up before paying for anything.
+            </p>
+          )}
           <div className="mt-3 grid gap-4 xl:grid-cols-2">
             {online.map((offer) => (
               <OfferCard
@@ -153,6 +192,7 @@ function OfferList({
                 isbn={isbn}
                 now={now}
                 flag={key(offer) === flagId ? 'Cheapest to own' : undefined}
+                sample={sample}
               />
             ))}
           </div>
@@ -340,6 +380,7 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
                         isbn={edition.isbn13 ?? ''}
                         now={now}
                         flagId={flagId}
+                        sample={sample}
                       />
                     ),
                   }))}

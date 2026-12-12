@@ -80,8 +80,8 @@ export function StockUploadForm({ providerId }: { providerId: string }) {
           className="text-sm text-ink file:mr-3 file:h-10 file:cursor-pointer file:rounded-xs file:border file:border-rule-strong file:bg-card file:px-3 file:text-sm file:text-ink"
         />
         <p className="text-sm text-ink-soft">
-          Columns: ISBN and Price (in rupees) are needed; Type, Copies, Condition, Rental days and
-          Note are optional.{' '}
+          Columns: ISBN and Price (in rupees) are needed; Type, Copies, Condition, Rental days, Note
+          and Link (this book on your website) are optional.{' '}
           <a
             href="/stock-template.csv"
             download

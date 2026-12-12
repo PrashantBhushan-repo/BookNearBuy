@@ -192,6 +192,7 @@ describe('scheduled sync of a partner feed', () => {
           copies: 1,
           inStock: true,
           note: 'Book sale',
+          url: null,
         },
       ],
       'portal',

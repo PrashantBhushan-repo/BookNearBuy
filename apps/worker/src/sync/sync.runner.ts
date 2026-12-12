@@ -174,6 +174,7 @@ export class SyncRunner {
         copies: offer.copies,
         inStock: offer.inStock,
         note: offer.note,
+        url: offer.url,
       });
     }
     for (let i = 0; i < known.length; i += BATCH) {
