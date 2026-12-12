@@ -13,6 +13,7 @@ import { InfrastructureModule } from './infrastructure/infrastructure.module.js'
 import { MetricsModule } from './metrics/metrics.module.js';
 import { PortalModule } from './portal/portal.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
+import { RankingModule } from './ranking/ranking.module.js';
 import { RecommendationsModule } from './recommendations/recommendations.module.js';
 import { SearchModule } from './search/search.module.js';
 import { WebhooksModule } from './webhooks/webhooks.module.js';
@@ -41,6 +42,7 @@ export class AppModule {
         ProvidersModule,
         PortalModule,
         WebhooksModule,
+        RankingModule,
       ],
     };
   }

@@ -1039,3 +1039,39 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
    refuses it, and why are redirects refused too?
 3. A seller's feed stops listing a book, and the same day one item in the feed has a bad price.
    What happens to the missing book's offer, and to an offer the shop typed into the portal?
+
+## Stage N6: ranking engine and compare page (2026-12-12)
+
+**Concepts**
+- **Lexicographic ranking.** Sort by several keys in order: trust (fresh and in stock), then
+  distance band, then price, then freshness. Each key only breaks ties of the ones before it.
+  Bands turn a continuous distance into a few buckets, so price can matter among places that
+  are about equally near.
+- **Great-circle distance (haversine).** The shortest path over a sphere between two
+  latitude/longitude points. Good to about 0.5% on Earth, which is plenty for "1.4 km". Real
+  travel distance needs a road network (routing), which we do not have.
+- **Cache what is shared, compute what is personal.** The live offers of an edition are the same
+  for everyone, so they are cached in Redis once per edition. The family's point is applied per
+  request. This keeps the hit rate high and keeps locations out of the cache.
+- **Freshness as trust.** Each source makes a different promise (a webhook says "this changed
+  now", a weekly file says "this was true on Monday"), so each gets its own "may have changed"
+  threshold, and old offers are hidden rather than shown as fact.
+- **State in the URL.** Server-rendered pages cannot read localStorage, so the browser puts the
+  point into the address (`?pin=440012`). The page can then be shared, reloaded and rendered on
+  the server; only the query string carries it, and our logs drop query strings.
+
+**Decisions and trade-offs**
+- Bands then price (a fair trade between a short walk and a lower price) against a single
+  weighted score (smoother, but its weights are hard to explain to a parent).
+- Rank in the API with code shared with the tests, against in SQL (fast, but harder to test and
+  cache without the point).
+- A 60-second cache (cheap, may show a price up to a minute old) against clearing keys from
+  every write path (instant, but four writers must remember to do it).
+
+**Questions you should be able to answer**
+1. A used copy costs ₹150 at 1.2 km and ₹90 at 6 km; a new copy costs ₹299 at 0.8 km. In what
+   order does the page show them, and which is "Cheapest to own"?
+2. Why does the Redis key contain only the ISBN, and what would go wrong (for speed and for
+   privacy) if it contained the family's point?
+3. A webhook offer was last confirmed 60 hours ago and a portal offer 60 hours ago. Which one is
+   marked "may have changed", and why do the two sources get different limits?

@@ -15,8 +15,8 @@ export function SiteFooter() {
             payments. We send you to the library or shop that has it.
           </p>
           <p className="mt-3 text-xs text-ink-soft">
-            The books and the places list are real. Which shop has which book, and at what price, is
-            still sample data on book pages until shops and libraries start sending their stock.
+            Prices and stock come from the libraries, shops and sellers themselves, and every card
+            says when they last confirmed it. Call a shop before a special trip.
           </p>
         </div>
         <nav aria-label="Footer">
