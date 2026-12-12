@@ -997,3 +997,45 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
 2. A partner's message is sent twice and a third, older message arrives last. Walk through what
    each does to the offer and why the price ends up right.
 3. Why does the API check the signature against `rawBody` instead of `JSON.stringify(body)`?
+
+## Stage N5: scheduled sync, online sellers and rentals (2026-12-12)
+
+**Concepts**
+- **Pull versus push.** Webhooks (N4) are push: the partner tells us. A feed is pull: we ask on
+  a schedule. Pull works with partners who can only publish a list, at the cost of data being
+  up to one interval old; the UI shows how fresh every price is either way.
+- **A job scheduler plus a "due" column.** BullMQ's `upsertJobScheduler` fires one small job a
+  minute; the real schedule lives in PostgreSQL (`next_run_at` per feed), so adding, pausing or
+  "run now" is just an update, and the queue never holds thousands of repeating jobs.
+- **`FOR UPDATE SKIP LOCKED`.** Rows another transaction has locked are skipped instead of
+  waited for, which makes a table a safe work queue: two schedulers each claim different feeds,
+  never the same one twice.
+- **SSRF (server-side request forgery).** When our server fetches an address someone typed, that
+  person could point it at `127.0.0.1`, the cloud metadata address `169.254.169.254` or a private
+  network. We resolve the host first and refuse private ranges (`net.BlockList`), refuse
+  redirects (they could lead there afterwards), cap time and size, and allow only http(s).
+- **HTTP conditional requests.** The server sends an `ETag` (a fingerprint of the content); we
+  send it back as `If-None-Match`, and an unchanged feed answers `304 Not Modified` with no body.
+- **Retryable versus permanent errors.** A 503 may work in a minute, so the job throws and BullMQ
+  retries with exponential backoff; a 404 or broken JSON will not fix itself, so it is recorded
+  for a person at once instead of wasting retries.
+- **Snapshot semantics.** A feed lists everything the partner has now, so a book missing from it
+  is out of stock. That is only safe after a complete, clean read, and only for offers that came
+  from the feed: never for what the place entered itself.
+
+**Decisions and trade-offs**
+- Schedule in the database (easy to inspect and change, one claim query a minute) against one
+  BullMQ repeating job per feed (no polling, but jobs to keep in step with the table).
+- Refuse redirects (some honest feeds move and must be re-entered) for a simpler SSRF guard.
+- Check DNS before the request (simple, catches mistakes and most abuse) instead of pinning the
+  resolved address into the connection (also stops DNS rebinding; planned for N8).
+- Online sellers live in `providers` with no location rather than in a table of their own: one
+  offers table, one write path, one ranking later; pages must handle a missing map.
+
+**Questions you should be able to answer**
+1. Two worker processes run the scheduler in the same second. Why is no feed read twice, and why
+   does a crash in the middle not make a feed run again and again?
+2. An editor adds `http://169.254.169.254/latest/meta-data` as a feed in production. Which check
+   refuses it, and why are redirects refused too?
+3. A seller's feed stops listing a book, and the same day one item in the feed has a bad price.
+   What happens to the missing book's offer, and to an offer the shop typed into the portal?

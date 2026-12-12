@@ -15,6 +15,7 @@ import {
   type NearbyResponse,
   type PincodeLocation,
   type ProviderDetail,
+  type ProviderKind,
 } from '@booknearbuy/shared';
 import type { z } from 'zod';
 
@@ -27,6 +28,14 @@ export const KIND_LABEL: Record<PlaceKind, string> = {
   bookstore: 'Bookshop',
   stall: 'Book stall',
 };
+/** Every kind of provider, online ones included (N5 syncs add online sellers and rentals). */
+export const PROVIDER_KIND_LABEL: Record<ProviderKind, string> = {
+  ...KIND_LABEL,
+  'online-new': 'Online, new books',
+  'online-used': 'Online, used books',
+  rental: 'Rental service',
+};
+
 export const KIND_PLURAL: Record<PlaceKind, string> = {
   library: 'Libraries',
   bookstore: 'Bookshops',

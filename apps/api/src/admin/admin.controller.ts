@@ -24,6 +24,7 @@ import {
   SEED_PAGE_JOB,
   startSeedRequestSchema,
   SYSTEM_QUEUE,
+  SYNC_QUEUE,
   WEBHOOKS_QUEUE,
   toIsbn13,
   type FailedJob,
@@ -76,6 +77,7 @@ export class AdminController {
     @InjectQueue(ACTIVITY_QUEUE) activityQueue: Queue,
     @InjectQueue(RECOMMENDATIONS_QUEUE) recommendationsQueue: Queue,
     @InjectQueue(WEBHOOKS_QUEUE) webhooksQueue: Queue,
+    @InjectQueue(SYNC_QUEUE) syncQueue: Queue,
   ) {
     this.queues = {
       [CATALOG_QUEUE]: catalogQueue,
@@ -85,6 +87,7 @@ export class AdminController {
       [ACTIVITY_QUEUE]: activityQueue,
       [RECOMMENDATIONS_QUEUE]: recommendationsQueue,
       [WEBHOOKS_QUEUE]: webhooksQueue,
+      [SYNC_QUEUE]: syncQueue,
     };
   }
 

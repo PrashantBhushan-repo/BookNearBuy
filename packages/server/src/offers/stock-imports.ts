@@ -1,6 +1,7 @@
 import {
   STOCK_IMPORT_MAX_PROBLEMS,
   stockImportProblemSchema,
+  type OfferSource,
   type StockFileType,
   type StockImport,
   type StockImportProblem,
@@ -148,18 +149,23 @@ export async function editionIdsByIsbn(
  * For a full stock list: the place's offers the file did not mention (not confirmed since the
  * import began) are marked out of stock, not deleted. Their history stays, and listing the book
  * again brings it back.
+ *
+ * A sync (N5) passes `only: 'sync'`, so it never touches offers the place typed in itself.
  */
 export async function markUnlistedOutOfStock(
   db: Db,
   providerId: string,
   importStarted: Date,
   at: Date,
+  options: { as?: OfferSource; only?: OfferSource } = {},
 ): Promise<number> {
+  const as = options.as ?? 'csv';
   const result = await db.execute(sql`
-    update offers set in_stock = false, source = 'csv',
+    update offers set in_stock = false, source = ${as},
       source_updated_at = ${at.toISOString()}::timestamptz,
       last_verified_at = ${at.toISOString()}::timestamptz, updated_at = now()
     where provider_id = ${providerId} and in_stock
-      and last_verified_at < ${importStarted.toISOString()}::timestamptz`);
+      and last_verified_at < ${importStarted.toISOString()}::timestamptz
+      ${options.only ? sql`and source = ${options.only}` : sql``}`);
   return result.rowCount ?? 0;
 }

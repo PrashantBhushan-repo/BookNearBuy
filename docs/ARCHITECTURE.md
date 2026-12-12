@@ -62,6 +62,22 @@ flowchart LR
   browser([Browser: PIN or rounded point]) --> web[/places] --> api[GET /providers/near] --> pg
 ```
 
+## Partner feeds on a schedule (N5)
+```mermaid
+flowchart LR
+  editor([Editor at /admin/syncs]) --> api[SyncsController] --> pg1[(provider_syncs)]
+  sched[[sync queue: sync-due every minute]] -->|claim due, skip locked| pg1
+  sched -->|one run-sync per feed| run[SyncRunner]
+  run -->|guarded GET, If-None-Match, pages| feed([Partner feed])
+  run --> up[upsertOffers source sync] --> pg[(offers)]
+  run -->|after a clean read| out[mark unlisted sync offers out of stock]
+  run --> look[[enrich-isbn per unknown ISBN]]
+```
+- The schedule lives in `provider_syncs.next_run_at`; BullMQ only ticks once a minute.
+- The fetch refuses private addresses (production), redirects, more than 10 MB a page and 50
+  pages. Network errors and 5xx retry; other errors are recorded on the sync for a person.
+- Online sellers and rental services are `providers` rows with no location.
+
 ## Partner webhooks (N4)
 ```mermaid
 flowchart LR

@@ -6,13 +6,12 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { CONTAINER } from '../../../lib/layout';
 import {
-  KIND_LABEL,
+  PROVIDER_KIND_LABEL,
   directionsUrl,
   mapUrl,
   originQuery,
   placeBySlug,
   resolveOrigin,
-  type PlaceKind,
 } from '../../../lib/places';
 import { PlacesCredit, VerifiedLine, sourceName } from '../place-parts';
 
@@ -37,7 +36,10 @@ export default async function PlacePage({ params, searchParams }: PageProps<'/pl
   if (!place) notFound();
 
   const back = chosen ? `/places?${originQuery(chosen)}` : '/places';
-  const kind = KIND_LABEL[place.kind as PlaceKind] ?? place.kind;
+  const kind = PROVIDER_KIND_LABEL[place.kind];
+  // Online sellers and rental services (added by partner feed syncs) have no shop to visit.
+  const online =
+    place.kind === 'online-new' || place.kind === 'online-used' || place.kind === 'rental';
   const address = [place.address, place.area, place.city, place.state, place.pincode]
     .filter(Boolean)
     .join(', ');
@@ -110,23 +112,24 @@ export default async function PlacePage({ params, searchParams }: PageProps<'/pl
           </p>
         )}
 
-        <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3">
-          {point && (
-            <>
-              <a href={directionsUrl(point)} rel="noopener" className={action}>
-                <Navigation aria-hidden className="size-3.5" />
-                Directions on OpenStreetMap
-              </a>
-              <a href={mapUrl(point)} rel="noopener" className={action}>
-                See it on the map
-              </a>
-            </>
-          )}
-        </div>
+        {point && (
+          <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3">
+            <a href={directionsUrl(point)} rel="noopener" className={action}>
+              <Navigation aria-hidden className="size-3.5" />
+              Directions on OpenStreetMap
+            </a>
+            <a href={mapUrl(point)} rel="noopener" className={action}>
+              See it on the map
+            </a>
+          </div>
+        )}
 
-        <div className="mt-6 border-t border-rule pt-4">
+        {/* The details list already ends in a rule; draw one only after the links or the plain note. */}
+        <div className={cn('pt-4', (point || rows.length === 0) && 'mt-6 border-t border-rule')}>
           <p className="text-sm text-ink-soft">
-            We have not checked which books are here. Call before you go: hours and stock change.
+            {online
+              ? 'An online seller: there is no shop to visit. We read its prices from a feed it sends us; each book page shows how fresh they are.'
+              : 'We have not checked which books are here. Call before you go: hours and stock change.'}
           </p>
           <VerifiedLine place={place} className="mt-2" />
           {place.sourceUrl && (

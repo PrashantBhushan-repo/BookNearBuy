@@ -9,6 +9,8 @@ import {
   stockImportListSchema,
   type StockImport,
   webhookSettingsSchema,
+  syncListSchema,
+  type Sync,
   type WebhookSettings,
   portalResponseSchema,
   type AdminClaim,
@@ -173,6 +175,11 @@ export function getWebhookSettings(providerId: string): Promise<WebhookSettings 
   return getWithSession(`portal/places/${providerId}/webhook`, (data) =>
     webhookSettingsSchema.parse(data),
   );
+}
+
+/** Partner feeds the worker reads on a schedule (N5); editors only. */
+export function getSyncs(): Promise<Sync[] | null> {
+  return getWithSession('admin/syncs', (data) => syncListSchema.parse(data).syncs);
 }
 
 const placeMatchSchema = z.object({

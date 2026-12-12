@@ -70,3 +70,13 @@ credit it. Update this file before adding a source.
 | Open Library monthly dumps | Several GB; the search API is enough for a seed of thousands. Use the dumps if the catalogue grows past tens of thousands |
 | Amazon, Flipkart | Only through their affiliate APIs if accepted; never scraped |
 | UCSD Goodreads children's subset | Larger, but no licence is stated and it was gathered from a site whose terms forbid it |
+
+## Partner feeds (scheduled sync)
+| | |
+|---|---|
+| What we take | Book offers from partners who publish a list: a library's holdings (ISBN, copies, copies available, loan days), an online seller's or rental service's prices and stock |
+| How | The worker reads the partner's JSON feed on the interval an editor set (15 minutes to a day), with `If-None-Match` so an unchanged feed costs one small request. Formats: `docs/stages/N5.md` and `services/mock-partners/README.md` |
+| Permission | Only with the partner's agreement, added by an editor. Never the address of a site whose terms or robots.txt forbid automated reading |
+| Limits we follow | One request per page per run, at most 50 pages; a `User-Agent` naming the app (`CATALOG_USER_AGENT`); no redirects followed; nothing sent but that header and the ETag |
+| Stored | Offers with `source = 'sync'`, `source_updated_at` and `last_verified_at` from the read; the sync's last result and counts in `provider_syncs`. Books outside ages 6 to 14 are not saved |
+| First used | 2026-12-12 (stage N5), against our own mock partners |

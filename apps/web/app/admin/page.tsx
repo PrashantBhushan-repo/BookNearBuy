@@ -97,6 +97,14 @@ export default function AdminPage() {
           are live: check that people really run the shops and libraries they ask to manage.
         </span>
       </p>
+      <p className="mt-1 text-sm">
+        <a href="/admin/syncs" className="text-accent-ink underline underline-offset-4">
+          Partner feeds
+        </a>{' '}
+        <span className="text-ink-soft">
+          are live: libraries, online sellers and rental services we read on a schedule.
+        </span>
+      </p>
       <SampleNote className="mt-3">Every row below is invented.</SampleNote>
 
       <section aria-labelledby="waiting" className="mt-10">

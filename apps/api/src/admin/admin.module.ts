@@ -6,6 +6,7 @@ import {
   NOTIFY_QUEUE,
   RECOMMENDATIONS_QUEUE,
   SYSTEM_QUEUE,
+  SYNC_QUEUE,
   WEBHOOKS_QUEUE,
 } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
@@ -14,6 +15,7 @@ import { AdminTokenGuard } from './admin-token.guard.js';
 import { AdminController } from './admin.controller.js';
 import { EditorGuard } from './editor.guard.js';
 import { ClaimsController } from './claims.controller.js';
+import { SyncsController } from './syncs.controller.js';
 import { EditorsController, ReviewController } from './review.controller.js';
 import { SameSiteGuard } from '../auth/guards.js';
 
@@ -28,9 +30,16 @@ import { SameSiteGuard } from '../auth/guards.js';
       { name: ACTIVITY_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: RECOMMENDATIONS_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
       { name: WEBHOOKS_QUEUE, defaultJobOptions: WEBHOOK_JOB_OPTIONS },
+      { name: SYNC_QUEUE, defaultJobOptions: DEFAULT_JOB_OPTIONS },
     ),
   ],
-  controllers: [AdminController, ReviewController, EditorsController, ClaimsController],
+  controllers: [
+    AdminController,
+    ReviewController,
+    EditorsController,
+    ClaimsController,
+    SyncsController,
+  ],
   providers: [AdminTokenGuard, EditorGuard, SameSiteGuard],
 })
 export class AdminModule {}
