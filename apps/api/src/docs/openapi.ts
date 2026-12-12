@@ -2,6 +2,8 @@ import {
   bookDetailSchema,
   bookListQuerySchema,
   bookListResponseSchema,
+  compareQuerySchema,
+  compareResponseSchema,
   editionLookupResponseSchema,
   healthResponseSchema,
   homeFeedQuerySchema,
@@ -253,6 +255,21 @@ export function buildOpenApiDocument(): JsonSchema {
           responses: {
             200: json(editionLookupResponseSchema, 'The edition and its book'),
             400: problem('Not a valid ISBN'),
+            404: problem('No edition with this ISBN'),
+          },
+        },
+      },
+      '/editions/{isbn}/offers': {
+        get: {
+          summary:
+            'Every way to get this edition: places nearest first (by distance band), then cheapest; online sellers apart. The point is rounded to about 100 m and never stored',
+          parameters: [
+            pathParameter('isbn', 'For example 9780141365466'),
+            ...queryParameters(compareQuerySchema),
+          ],
+          responses: {
+            200: json(compareResponseSchema, 'Offers ranked for this point'),
+            400: problem('Not a valid ISBN, half a point, or a point outside India'),
             404: problem('No edition with this ISBN'),
           },
         },

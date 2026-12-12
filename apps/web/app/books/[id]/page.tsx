@@ -27,11 +27,13 @@ import {
   groupByDistanceBand,
   nearest,
   offersFor,
-  offersForIsbn,
   onlineOffers,
   type OfferView,
 } from '../../../lib/catalogue';
 import { CONTAINER } from '../../../lib/layout';
+import { compareOffers, compareToViews } from '../../../lib/offers';
+import { resolveOrigin, type Origin } from '../../../lib/places';
+import { OriginSync } from './origin-sync';
 import { EditionPicker } from './edition-picker';
 import { OfferTabs } from './offer-tabs';
 
@@ -92,6 +94,9 @@ function OfferCard({
   );
 }
 
+const offerKey = (offer: OfferView) => offer.id ?? `${offer.providerId}-${offer.type}`;
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
 function OfferList({
   list,
   isbn,
@@ -105,7 +110,7 @@ function OfferList({
 }) {
   const bands = groupByDistanceBand(list);
   const online = onlineOffers(list);
-  const key = (offer: OfferView) => `${offer.providerId}-${offer.type}`;
+  const key = offerKey;
 
   if (list.length === 0) {
     return (
@@ -161,18 +166,33 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
   const book = await getBookView((await params).id);
   if (!book) notFound();
 
-  const requested = (await searchParams).isbn;
+  const raw = await searchParams;
+  const requested = first(raw.isbn);
   const edition = book.editions.find((e) => e.key === requested) ?? book.editions[0] ?? notFound();
   const now = new Date();
-  // Shops and prices are still sample data (Near Buy stages); real books get them by ISBN.
+  // Where distances are measured from: the PIN code or rounded point in the address (the
+  // location chip puts it there), else the default. Used for this request only.
+  const { origin } = await resolveOrigin({ pin: first(raw.pin)?.trim(), near: first(raw.near) });
+
+  // Catalogue books get real offers ranked by our API (N6); the sample books shown when the
+  // API is down keep their sample offers.
+  const sample = Boolean(book.sampleWorkId);
+  const compared =
+    !sample && edition.isbn13 ? await compareOffers(edition.isbn13, origin) : undefined;
   const all = !edition.isbn13
     ? []
     : book.sampleWorkId
       ? offersFor(book.sampleWorkId, now, edition.isbn13)
-      : offersForIsbn(edition.isbn13, now);
-  const close = nearest(all);
-  const cheapest = cheapestToOwn(all);
-  const flagId = cheapest ? `${cheapest.providerId}-${cheapest.type}` : undefined;
+      : compared
+        ? compareToViews(compared)
+        : [];
+  const offersDown = compared === null;
+  // Real answers name only fresh offers as nearest and cheapest; the API picked them.
+  const close = compared ? all.find((o) => o.id === compared.nearestId) : nearest(all);
+  const cheapest = compared
+    ? all.find((o) => o.id === compared.cheapestToOwnId)
+    : cheapestToOwn(all);
+  const flagId = cheapest ? offerKey(cheapest) : undefined;
   const cover = edition.cover ?? book.editions.find((e) => e.cover)?.cover ?? null;
   const [related, similar] = book.origin.sample
     ? [[], []]
@@ -275,8 +295,9 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
               <h2 id="where" className="font-display text-xl tracking-tight">
                 Where to get it
               </h2>
-              {all.length > 0 && <SampleNote />}
+              {sample && all.length > 0 && <SampleNote />}
             </div>
+            {!sample && edition.isbn13 && <DistancesFrom origin={origin} />}
 
             {(close || cheapest) && (
               <p className="mt-3 max-w-2xl text-base text-ink">
@@ -323,6 +344,13 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
                     ),
                   }))}
                 />
+              ) : offersDown ? (
+                <EmptyState icon={PackageSearch} title="We could not load the shops just now">
+                  <p>
+                    The list of libraries, shops and sellers did not answer in time. Reload the page
+                    in a minute.
+                  </p>
+                </EmptyState>
               ) : (
                 <EmptyState icon={PackageSearch} title="No shop or library has listed it yet">
                   <p>
@@ -347,6 +375,7 @@ export default async function BookPage({ params, searchParams }: PageProps<'/boo
         books={similar}
       />
       {book.id && <BookViewBeacon workId={book.id} />}
+      {!sample && <OriginSync />}
     </div>
   );
 }
@@ -370,6 +399,17 @@ function MoreBooks({ title, why, books }: { title: string; why: string; books: B
         ))}
       </BookShelf>
     </div>
+  );
+}
+
+/** Says what the distances are measured from, so a family knows how to read them. */
+function DistancesFrom({ origin }: { origin: Origin }) {
+  return (
+    <p className="mt-2 text-sm text-ink-soft">
+      {origin.from === 'default'
+        ? `Distances are from ${origin.label}. Set your PIN code at the top of the page to measure from home.`
+        : `Distances are in a straight line from ${origin.label}${origin.pincode ? ` (${origin.pincode})` : ''}.`}
+    </p>
   );
 }
 

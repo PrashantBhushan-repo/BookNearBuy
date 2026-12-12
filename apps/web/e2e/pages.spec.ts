@@ -146,6 +146,30 @@ test('a search with a typo finds the book, and its ISBN finds it again', async (
   await expect(page.getByRole('link', { name: /^Matilda/ }).first()).toBeVisible();
 });
 
+// N6: with the API, a real book's offers are measured from the point in the address, and a PIN
+// code saved in this browser reaches a book page opened without one. Skips with sample books.
+test('book offers are measured from the family’s PIN code', async ({ page }) => {
+  await page.goto('/search?q=matilda');
+  await page
+    .getByRole('link', { name: /^Matilda/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Matilda/);
+  const distances = page.getByText(/^Distances are/);
+  test.skip(!(await distances.isVisible()), 'Real offers need the API (sample books in CI)');
+  await expect(distances).toContainText('Set your PIN code');
+
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'booknearbuy-origin',
+      JSON.stringify({ label: 'Dhantoli, Nagpur', lat: 21.135, lng: 79.08, pincode: '440012' }),
+    ),
+  );
+  await page.goto(page.url().replace(/\?.*$/, ''));
+  await expect(page).toHaveURL(/[?&]pin=440012/);
+  await expect(page.getByText(/^Distances are in a straight line from/)).toContainText('440012');
+});
+
 test('a filter narrows the results and stays in the address', async ({ page }, info) => {
   await page.goto('/search?q=dahl');
   const heading = page.getByRole('heading', { level: 1 });

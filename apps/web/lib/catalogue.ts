@@ -12,7 +12,18 @@ import {
   type SampleWork,
 } from '../fixtures/sample-data';
 
-export type OfferView = SampleOffer & { provider: SampleProvider; updatedAt: Date };
+export type OfferView = SampleOffer & {
+  provider: SampleProvider;
+  updatedAt: Date;
+  /** Real offers (N6): the offer id, its place in the API's ranking, and whether it may have changed. */
+  id?: string;
+  rank?: number;
+  stale?: boolean;
+};
+
+/** Real offers keep the order our API ranked them in; sample offers use the simple rule below. */
+const byRank = (a: OfferView, b: OfferView) => (a.rank ?? 0) - (b.rank ?? 0);
+const ranked = (list: OfferView[]) => list.every((offer) => offer.rank !== undefined);
 
 export function getWork(id: string): SampleWork | undefined {
   return works.find((work) => work.id === id);
@@ -83,6 +94,10 @@ export interface Band {
 /** Physical offers: nearest band first, then cheapest inside each band (the N6 rule, simplified). */
 export function groupByDistanceBand(list: OfferView[]): Band[] {
   const physical = list.filter((offer) => offer.distanceKm !== undefined);
+  const order = ranked(list)
+    ? byRank
+    : (a: OfferView, b: OfferView) =>
+        a.price - b.price || (a.distanceKm ?? 0) - (b.distanceKm ?? 0);
   return DISTANCE_BANDS.map((band, index) => {
     const lower = index === 0 ? 0 : (DISTANCE_BANDS[index - 1]?.maxKm ?? 0);
     return {
@@ -92,7 +107,7 @@ export function groupByDistanceBand(list: OfferView[]): Band[] {
           const km = offer.distanceKm ?? Infinity;
           return km > lower && km <= band.maxKm;
         })
-        .sort((a, b) => a.price - b.price || (a.distanceKm ?? 0) - (b.distanceKm ?? 0)),
+        .sort(order),
     };
   }).filter((band) => band.offers.length > 0);
 }
@@ -101,7 +116,9 @@ export function groupByDistanceBand(list: OfferView[]): Band[] {
 export function onlineOffers(list: OfferView[]): OfferView[] {
   return list
     .filter((offer) => offer.distanceKm === undefined)
-    .sort((a, b) => (a.totalPayable ?? a.price) - (b.totalPayable ?? b.price));
+    .sort(
+      ranked(list) ? byRank : (a, b) => (a.totalPayable ?? a.price) - (b.totalPayable ?? b.price),
+    );
 }
 
 /** The cheapest way to own the book (buying new or used), anywhere. */

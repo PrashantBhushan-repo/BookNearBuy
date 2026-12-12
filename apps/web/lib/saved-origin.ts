@@ -39,6 +39,19 @@ export function placesHref(origin: SavedOrigin | null): string {
   return `/places?near=${origin.lat},${origin.lng}`;
 }
 
+/**
+ * The same page with the saved point in its address (book pages, N6), keeping other parameters
+ * such as the chosen edition. The server ranks offers from the point in the address.
+ */
+export function withOrigin(pathname: string, search: string, origin: SavedOrigin): string {
+  const params = new URLSearchParams(search);
+  params.delete('pin');
+  params.delete('near');
+  if (origin.pincode) params.set('pin', origin.pincode);
+  else params.set('near', `${origin.lat},${origin.lng}`);
+  return `${pathname}?${params}`;
+}
+
 export const DEFAULT_LABEL = DEFAULT_ORIGIN.label;
 
 /** Looks a PIN code up through our own API (the web app proxies /api/v1). */

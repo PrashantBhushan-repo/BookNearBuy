@@ -10,6 +10,7 @@ import { Controller, Get, Inject, Logger, Query, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import type { Redis } from 'ioredis';
 import { validate } from '../common/validate.js';
+import { withTimeout } from '../common/with-timeout.js';
 import { DATABASE, REDIS } from '../infrastructure/infrastructure.module.js';
 
 /** How long a search answer is reused. Short: imports change the catalogue in the background. */
@@ -17,14 +18,6 @@ export const SEARCH_CACHE_SECONDS = 120;
 
 /** A cache call that takes longer than this is abandoned: a slow cache must not slow search. */
 const CACHE_TIMEOUT_MS = 200;
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
 
 /** One key per distinct question. Bump the version when the answer's shape or ranking changes. */
 export function searchCacheKey(query: SearchQuery): string {

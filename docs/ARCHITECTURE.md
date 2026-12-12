@@ -62,6 +62,20 @@ flowchart LR
   browser([Browser: PIN or rounded point]) --> web[/places] --> api[GET /providers/near] --> pg
 ```
 
+## Comparing offers (N6)
+```mermaid
+flowchart LR
+  browser([Browser: saved PIN or rounded point]) -->|?pin= / ?near=| page[Book page, server-rendered]
+  page -->|GET /editions/:isbn/offers?lat&lng| api[CompareController]
+  api -->|1 live offers, no point| redis[(Redis compare:v1:isbn, 60 s)]
+  redis -.miss.-> pg[(offers + providers + works)]
+  api -->|2 rankOffers: fresh, band, price, freshness| api
+  api --> page
+```
+- The search path rule holds: Redis and PostgreSQL only, never a provider.
+- `rankOffers` lives in `packages/shared` and is pure, so the rule is tested without a server.
+- The point is in no cache or log; answers are `private, no-store`.
+
 ## Partner feeds on a schedule (N5)
 ```mermaid
 flowchart LR
@@ -116,4 +130,4 @@ flowchart LR
 - **Membership decides access.** `provider_members` links accounts to places, created only when
   an editor approves a `provider_claims` row. Portal routes check membership on every request.
 - **Freshness is data.** `source_updated_at` (last real change) and `last_verified_at` (last
-  confirmation) on every offer; the compare page (N6) will show them and mark old ones.
+  confirmation) on every offer; the book page (N6) shows them and marks old ones.

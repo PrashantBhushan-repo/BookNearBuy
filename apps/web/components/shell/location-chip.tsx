@@ -19,6 +19,7 @@ import {
   findPincode,
   placesHref,
   useSavedOrigin,
+  withOrigin,
   type SavedOrigin,
 } from '../../lib/saved-origin';
 
@@ -37,8 +38,10 @@ export function LocationChip({ className }: { className?: string }) {
   const choose = (next: SavedOrigin) => {
     setOrigin(next);
     setOpen(false);
-    // On the places list the results depend on the point, so load them again for it.
+    // On the places list and book pages the results depend on the point: load them again.
     if (pathname === '/places') router.push(placesHref(next));
+    else if (pathname.startsWith('/books/'))
+      router.replace(withOrigin(pathname, window.location.search, next), { scroll: false });
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
