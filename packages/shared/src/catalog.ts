@@ -155,6 +155,7 @@ export const ALL_QUEUES = [
   'activity',
   'recommendations',
   'webhooks',
+  'sync',
 ] as const;
 
 export const SEED_PAGE_JOB = 'seed-page';

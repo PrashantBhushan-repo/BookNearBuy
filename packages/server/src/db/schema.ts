@@ -742,3 +742,46 @@ export const webhookDeliveries = pgTable(
     ),
   ],
 );
+
+/**
+ * A partner feed the worker pulls on a schedule (N5). Added by editors only, because the worker
+ * fetches the URL. `next_run_at` is moved forward when a run is claimed, so a run is queued once
+ * however many workers look.
+ */
+export const providerSyncs = pgTable(
+  'provider_syncs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    format: text('format').notNull(),
+    url: text('url').notNull(),
+    intervalMinutes: integer('interval_minutes').notNull().default(360),
+    enabled: boolean('enabled').notNull().default(true),
+    /** The feed's ETag from the last full read: unchanged feeds answer 304. */
+    etag: text('etag'),
+    lastStatus: text('last_status'),
+    lastError: text('last_error'),
+    lastStartedAt: timestamp('last_started_at', { withTimezone: true }),
+    lastFinishedAt: timestamp('last_finished_at', { withTimezone: true }),
+    nextRunAt: timestamp('next_run_at', { withTimezone: true }).notNull().defaultNow(),
+    seen: integer('seen').notNull().default(0),
+    added: integer('added').notNull().default(0),
+    updated: integer('updated').notNull().default(0),
+    markedOut: integer('marked_out').notNull().default(0),
+    waiting: integer('waiting').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('provider_syncs_url_uq').on(t.providerId, t.url),
+    index('provider_syncs_due_idx').on(t.nextRunAt),
+    check('provider_syncs_format_ck', sql`${t.format} IN ('offers-feed', 'library-holdings')`),
+    check(
+      'provider_syncs_status_ck',
+      sql`${t.lastStatus} IS NULL OR ${t.lastStatus} IN ('ok', 'not-modified', 'failed')`,
+    ),
+    check('provider_syncs_interval_ck', sql`${t.intervalMinutes} BETWEEN 15 AND 1440`),
+  ],
+);

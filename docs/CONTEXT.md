@@ -97,7 +97,7 @@ PostgreSQL for nearly all data.
 - [x] N2 Offers and provider portal
 - [x] N3 CSV/Excel import
 - [x] N4 Webhooks
-- [ ] N5 Scheduled sync, online sellers, rentals
+- [x] N5 Scheduled sync, online sellers, rentals
 - [ ] N6 Ranking engine and compare page
 - [ ] N7 Redirect and click tracking
 - [ ] R8 Local availability in recommendations (after N6)
