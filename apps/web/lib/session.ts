@@ -1,5 +1,7 @@
 import 'server-only';
 import {
+  outboundReportSchema,
+  type OutboundReport,
   childListResponseSchema,
   childShelvesResponseSchema,
   childSchema,
@@ -174,6 +176,14 @@ export function getWebhookSettings(providerId: string): Promise<WebhookSettings 
   if (!/^[0-9a-f-]{36}$/.test(providerId)) return Promise.resolve(null);
   return getWithSession(`portal/places/${providerId}/webhook`, (data) =>
     webhookSettingsSchema.parse(data),
+  );
+}
+
+/** Families we sent to a managed place in the last 30 days (N7); null when not its manager. */
+export function getPlaceVisits(providerId: string): Promise<OutboundReport | null> {
+  if (!/^[0-9a-f-]{36}$/.test(providerId)) return Promise.resolve(null);
+  return getWithSession(`portal/places/${providerId}/visits`, (data) =>
+    outboundReportSchema.parse(data),
   );
 }
 

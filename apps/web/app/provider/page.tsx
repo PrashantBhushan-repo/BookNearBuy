@@ -2,6 +2,7 @@ import {
   OFFER_STALE_AFTER_HOURS,
   type Claim,
   type ManagedPlace,
+  type OutboundReport,
   type StockImport,
   type WebhookSettings,
 } from '@booknearbuy/shared';
@@ -13,6 +14,7 @@ import {
   findPlacesToClaim,
   getPlaceOffers,
   getStockImports,
+  getPlaceVisits,
   getWebhookSettings,
   getPortal,
   getSignedInAccount,
@@ -56,10 +58,11 @@ export default async function ProviderPortalPage({ searchParams }: PageProps<'/p
     portal.places.find((p) => p.id === first(raw.place)) ?? (portal.places[0] as ManagedPlace);
   const q = first(raw.q)?.trim().slice(0, 100) || undefined;
   const page = Math.max(1, Math.min(500, Number(first(raw.page)) || 1));
-  const [offers, imports, webhook] = await Promise.all([
+  const [offers, imports, webhook, visits] = await Promise.all([
     getPlaceOffers(chosen.id, { q, page }),
     getStockImports(chosen.id),
     getWebhookSettings(chosen.id),
+    getPlaceVisits(chosen.id),
   ]);
   return (
     <Dashboard
@@ -68,6 +71,7 @@ export default async function ProviderPortalPage({ searchParams }: PageProps<'/p
       offers={offers}
       imports={imports ?? []}
       webhook={webhook}
+      visits={visits}
       q={q}
       page={page}
     />
@@ -263,6 +267,7 @@ function Dashboard({
   offers,
   imports,
   webhook,
+  visits,
   q,
   page,
 }: {
@@ -271,6 +276,7 @@ function Dashboard({
   offers: Awaited<ReturnType<typeof getPlaceOffers>>;
   imports: StockImport[];
   webhook: WebhookSettings | null;
+  visits: OutboundReport | null;
   q?: string;
   page: number;
 }) {
@@ -330,6 +336,8 @@ function Dashboard({
           <ConfirmAllButton providerId={place.id} count={place.offerCount} />
         </div>
       )}
+
+      {visits && <SentYourWay visits={visits} online={place.kind.startsWith('online')} />}
 
       <div className="mt-6">
         <AddOfferForm providerId={place.id} />
@@ -421,5 +429,62 @@ function Dashboard({
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * Families we sent to this place in the last 30 days (N7). Only totals exist: we never know
+ * who clicked, so there is nothing about a person to show.
+ */
+function SentYourWay({ visits, online }: { visits: OutboundReport; online: boolean }) {
+  const total = visits.directions + visits.website;
+  return (
+    <section aria-labelledby="sent-your-way" className="mt-6 border-t border-rule pt-5">
+      <h2 id="sent-your-way" className="font-display text-lg">
+        Sent your way, last {visits.days} days
+      </h2>
+      {total === 0 ? (
+        <p className="mt-1 text-sm text-ink-soft">
+          No families yet. When someone picks your shelf on a book page and taps
+          {online ? ' “Go to seller”' : ' “Directions”'}, it is counted here.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-ink">
+            <span className="font-display text-xl tabular">{total}</span>{' '}
+            {total === 1 ? 'family' : 'families'}:{' '}
+            {[
+              visits.directions > 0 && `${visits.directions} asked for directions`,
+              visits.website > 0 && `${visits.website} went to your website`,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            .
+          </p>
+          {visits.books.length > 0 && (
+            <ol className="mt-3 divide-y divide-rule border-y border-rule text-sm">
+              {visits.books.map((book) => (
+                <li
+                  key={book.workSlug + (book.isbn13 ?? '')}
+                  className="flex justify-between gap-4 py-2"
+                >
+                  <Link
+                    href={`/books/${book.workSlug}`}
+                    className="text-ink underline-offset-4 hover:underline"
+                  >
+                    {book.title}
+                  </Link>
+                  <span className="text-ink-soft tabular">{book.clicks}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
+      )}
+      <p className="mt-2 text-xs text-ink-soft">
+        Counts only, updated every {visits.updatedEveryMinutes} minutes. We never record who
+        clicked.
+      </p>
+    </section>
   );
 }

@@ -1075,3 +1075,47 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
    privacy) if it contained the family's point?
 3. A webhook offer was last confirmed 60 hours ago and a portal offer 60 hours ago. Which one is
    marked "may have changed", and why do the two sources get different limits?
+
+## Stage N7: redirect and click tracking (2026-12-12)
+
+**Concepts**
+- **Redirect endpoint (`302 Found`).** The link on our page points at our own `/r/:offerId`; the
+  server answers with a `Location` header and the browser follows it. This puts one place in
+  between where we can count, check the offer is still listed and pick the destination, without
+  slowing the family down (one primary-key lookup, one Redis increment).
+- **Open redirects.** A redirect that takes its target from the URL (`/r?to=https://evil`) lets
+  anyone use our domain to disguise a link. Ours takes only an offer id; the target comes from
+  our database, and an offer's own link is used only when it is on the same site as the place's
+  website (`isSameSite`, which also refuses look-alikes such as `paperkite.in.evil.com`).
+- **Referrer policy.** Browsers tell the next site which page the visitor came from. Our book
+  page's address can hold the family's PIN code, so the redirect says `Referrer-Policy:
+  no-referrer` and the link says `rel="noreferrer"`; `noopener` stops the new tab from reaching
+  back into ours (`window.opener`).
+- **Fetch metadata (`Sec-Fetch-*`).** Browsers add headers that scripts cannot set: where the
+  request came from (`same-origin`, `cross-site`) and what kind it is (`navigate` for a person
+  following a link). Requiring both keeps crawlers, link previews, prefetches and other sites'
+  links out of the counts without cookies or fingerprinting.
+- **Aggregate at write time.** The click becomes `HINCRBY day-hash "place|edition|action"`, so
+  no event with a time and a browser ever exists. The worker copies the day's totals to
+  PostgreSQL with `GREATEST`, which makes the copy idempotent and never lowers a count.
+
+**Decisions and trade-offs**
+- Count in Redis and copy every 5 minutes (fast, no write per click on PostgreSQL; the portal
+  is up to 5 minutes behind) against inserting a row per click (instant, but a table of events
+  that grows and invites per-visitor analysis).
+- Trust Sec-Fetch headers (no identifier needed; a determined script can fake them) against a
+  per-address rate limit (needs the visitor's address, which the website's proxy hides anyway
+  and which we prefer not to handle).
+- Same-site links only (a seller cannot point children at an unrelated site; a seller whose
+  shop runs on a marketplace domain loses deep links) against any https link (more useful,
+  but our domain would vouch for whatever a listing says).
+- Check "still listed" at click time (a family never lands on a shelf we stopped showing) against
+  trusting the page (one query fewer, but the page can be a minute behind).
+
+**Questions you should be able to answer**
+1. Why is `/r/:offerId?to=website` not an open redirect, while `/r?url=https://…` would be?
+   What stops a shop from sending children to an unrelated site through its offer link?
+2. A family on `/books/matilda?pin=440012` taps "Go to seller". List everything the seller's
+   site can learn about where they came from, and which header or attribute removes each.
+3. WhatsApp fetches `/r/<id>` to draw a link preview, Chrome prefetches it, and a parent with
+   Global Privacy Control taps it. Which of the three are counted, which reach the seller, and why?

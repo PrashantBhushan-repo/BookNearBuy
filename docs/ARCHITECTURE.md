@@ -76,6 +76,24 @@ flowchart LR
 - `rankOffers` lives in `packages/shared` and is pure, so the rule is tested without a server.
 - The point is in no cache or log; answers are `private, no-store`.
 
+## Sending families to a place (N7)
+```mermaid
+flowchart LR
+  card([Offer card: Directions / Go to seller]) -->|/r/:offerId, new tab, noreferrer| web[Website rewrite]
+  web --> api[RedirectController]
+  api -->|1 one offer, still listed?| pg[(offers + providers + works)]
+  api -->|2 real click? HINCRBY day total| redis[(Redis outbound:v1:day)]
+  api -->|3 302, Referrer-Policy no-referrer| dest([OpenStreetMap directions / seller's page / /offer-gone])
+  worker[[activity queue: flush-outbound every 5 min]] --> redis
+  worker --> daily[(outbound_daily)] --> portal[/provider: Sent your way/]
+```
+- The destination rule (`outboundDestination` in `packages/shared`) is pure: directions with
+  the destination only; else the offer's link if on the place's own site; else its website; else
+  our place page. Targets never come from the request, so this is not an open redirect.
+- Counted only for a person's click on our page (`Sec-Fetch-Site: same-origin`,
+  `Sec-Fetch-Mode: navigate`), never under Global Privacy Control. Rows hold totals per day,
+  place, edition and action: no visitor, address or time of day.
+
 ## Partner feeds on a schedule (N5)
 ```mermaid
 flowchart LR

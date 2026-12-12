@@ -21,6 +21,18 @@ export const OFFER_STALE_AFTER_HOURS = 7 * 24;
 
 const paise = z.number().int().min(0).max(10_000_000); // up to ₹1,00,000
 
+/**
+ * This book on the place's own website (N7), e.g. a seller's product page. Optional; an empty
+ * cell or string means none. "Go to seller" only uses it when it is on the place's own site.
+ */
+export const offerUrlSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+  z
+    .url({ protocol: /^https?$/ })
+    .max(500)
+    .nullable(),
+);
+
 /** What a shop or library says about one edition. The edition is given by ISBN. */
 export const offerInputSchema = z
   .object({
@@ -37,6 +49,7 @@ export const offerInputSchema = z
     inStock: z.boolean().default(true),
     /** A short note shown with the offer, e.g. "Members only" or "Ask at the counter". */
     note: z.string().trim().max(140).nullable().default(null),
+    url: offerUrlSchema.default(null),
   })
   .refine((o) => o.type !== 'rent' || o.rentalDays !== null, {
     message: 'A rental needs the number of days the price covers',
@@ -58,6 +71,7 @@ export const offerPatchSchema = z
     copies: z.number().int().min(0).max(9_999).nullable(),
     inStock: z.boolean(),
     note: z.string().trim().max(140).nullable(),
+    url: offerUrlSchema,
   })
   .partial()
   .refine((o) => Object.keys(o).length > 0, { message: 'Nothing to change' });
@@ -80,6 +94,7 @@ export const offerSchema = z.object({
   copies: z.number().int().nullable(),
   inStock: z.boolean(),
   note: z.string().nullable(),
+  url: z.string().nullable(),
   source: z.enum(OFFER_SOURCES),
   sourceUpdatedAt: z.iso.datetime(),
   lastVerifiedAt: z.iso.datetime(),

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
   countExperiment,
+  countOutbound,
+  editionIdByIsbn,
+  outboundReport,
   createDatabase,
   createRedis,
   savedExperimentDays,
@@ -18,6 +21,7 @@ import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ActivityAggregator, CONSUMER_GROUP } from '../src/activity/aggregator.js';
 import { flushExperiments } from '../src/activity/experiments.js';
+import { flushOutbound } from '../src/activity/outbound.js';
 
 describe('anonymous activity counts', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -176,5 +180,35 @@ describe('anonymous activity counts', () => {
     ]);
     // The day's hash expires by itself, after the last copy has been taken.
     expect(await redis.ttl('exp:counts:2026-12-11')).toBeGreaterThan(2 * 86_400);
+  });
+
+  it('copies families sent to a place to PostgreSQL without double counting (N7)', async () => {
+    const now = new Date('2026-12-12T10:00:00Z');
+    await upsertBook(database.db, {
+      source: 'test',
+      sourceRef: 'gruffalo',
+      title: 'The Gruffalo',
+      authors: [],
+      subjects: [],
+      kind: 'picture-book',
+      age: { from: 6, to: 8, source: 'rule' },
+      language: 'en',
+      editions: [{ sourceRef: 'gruffalo', isbn13: '9781509804757', language: 'en' }],
+    });
+    const editionId = (await editionIdByIsbn(database.db, '9781509804757')) ?? '';
+    const { rows } = await database.pool.query<{ id: string }>(
+      "insert into providers (slug, name, kind, source, source_ref) values ('kite', 'Kite', 'bookstore', 'test', 'kite') returning id",
+    );
+    const providerId = rows[0]?.id ?? '';
+    await countOutbound(redis, { providerId, editionId, action: 'directions' }, now);
+    await countOutbound(redis, { providerId, editionId, action: 'directions' }, now);
+
+    expect(await flushOutbound(redis, database, now)).toEqual({ rows: 1 });
+    await flushOutbound(redis, database, now); // a second copy changes nothing
+    expect(await outboundReport(database.db, providerId, 30, now)).toMatchObject({
+      directions: 2,
+      website: 0,
+      books: [{ title: 'The Gruffalo', clicks: 2 }],
+    });
   });
 });

@@ -86,6 +86,7 @@ describe('webhook records and out-of-order offers', () => {
     copies: 2,
     inStock: true,
     note: null,
+    url: null,
   });
   const price = async () =>
     (

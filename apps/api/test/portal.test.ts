@@ -28,6 +28,7 @@ import {
   accountExportSchema,
   offerListResponseSchema,
   portalResponseSchema,
+  outboundReportSchema,
   saveOfferResponseSchema,
   stockImportListSchema,
   stockImportSchema,
@@ -257,6 +258,40 @@ describe('shop and library portal: /api/v1/portal, /api/v1/admin/claims', () => 
     expect((await call('DELETE', `portal/places/${shopId}/offers/${id}`, owner)).statusCode).toBe(
       404,
     );
+  });
+
+  it('keeps a link to the book on the shop site, and shows families sent there (N7)', async () => {
+    const saved = await call('POST', `portal/places/${shopId}/offers`, owner, {
+      ...offer,
+      type: 'used',
+      condition: 'good',
+      url: 'https://shop.example/matilda',
+    });
+    const body = saveOfferResponseSchema.parse(saved.json());
+    if (body.status !== 'saved') throw new Error('not saved');
+    expect(body.offer.url).toBe('https://shop.example/matilda');
+    const cleared = await call('PATCH', `portal/places/${shopId}/offers/${body.offer.id}`, owner, {
+      url: '',
+    });
+    expect(cleared.json().offer.url).toBeNull();
+    const bad = await call('POST', `portal/places/${shopId}/offers`, owner, {
+      ...offer,
+      url: 'javascript:alert(1)',
+    });
+    expect(bad.statusCode).toBe(400);
+
+    await database.pool.query(
+      `insert into outbound_daily select current_date, $1, edition_id, 'directions', 4
+       from offers where id = $2`,
+      [shopId, body.offer.id],
+    );
+    const visits = outboundReportSchema.parse(
+      (await call('GET', `portal/places/${shopId}/visits`, owner)).json(),
+    );
+    expect(visits).toMatchObject({ days: 30, directions: 4, website: 0 });
+    expect(visits.books).toEqual([expect.objectContaining({ title: 'Matilda', clicks: 4 })]);
+    expect((await call('GET', `portal/places/${shopId}/visits`, stranger)).statusCode).toBe(404);
+    await call('DELETE', `portal/places/${shopId}/offers/${body.offer.id}`, owner);
   });
 
   it('checks offers before saving them', async () => {

@@ -47,6 +47,7 @@ describe('live offers for comparing', () => {
     copies: 2,
     inStock: true,
     note: null,
+    url: null,
     ...extra,
   });
 

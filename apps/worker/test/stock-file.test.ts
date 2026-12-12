@@ -55,6 +55,24 @@ describe('parseStockFile (CSV)', () => {
     ]);
   });
 
+  it('reads a link to the book on the shop site, and explains a bad one (N7)', async () => {
+    const file = await csv(
+      [
+        'ISBN,Price,Product link',
+        `${MATILDA},299,https://kite.example/matilda`,
+        `${WIMPY},350,`,
+        `${TOOK},120,kite.example/took`,
+      ].join('\n'),
+    );
+    expect(file.rows.map((r) => [r.isbn13, r.url])).toEqual([
+      [MATILDA, 'https://kite.example/matilda'],
+      [WIMPY, null],
+    ]);
+    expect(file.problems).toEqual([
+      expect.objectContaining({ row: 4, message: expect.stringMatching(/starting with https/) }),
+    ]);
+  });
+
   it('reads semicolon files and a byte order mark, as Excel saves them in some regions', async () => {
     const file = await csv(`\uFEFFISBN;Price\n${MATILDA};"1.299,00"\n${WIMPY};350\n`);
     expect(file.rows.map((r) => r.isbn13)).toEqual([WIMPY]);

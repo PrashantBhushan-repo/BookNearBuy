@@ -88,6 +88,7 @@ export class WebhookImporter {
         copies: offer.copies,
         inStock: offer.inStock,
         note: offer.note,
+        url: offer.url,
       });
     }
 

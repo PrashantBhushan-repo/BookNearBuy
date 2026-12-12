@@ -107,6 +107,7 @@ describe('GET /api/v1/editions/:isbn/offers', () => {
       copies: null,
       inStock: true,
       note: null,
+      url: null,
       ...extra,
     });
     const now = new Date();

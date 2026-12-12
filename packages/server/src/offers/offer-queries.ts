@@ -17,13 +17,15 @@ export interface ResolvedOffer {
   copies: number | null;
   inStock: boolean;
   note: string | null;
+  /** This book on the place's own website (N7); null when the source gave none. */
+  url: string | null;
 }
 
 /** The columns that, when they change, mean the place changed the offer. */
 const CHANGED = sql`(o.price_paise, o.deposit_paise, o.rental_days, o.condition, o.copies,
-    o.in_stock, o.note)
+    o.in_stock, o.note, o.url)
   is distinct from (excluded.price_paise, excluded.deposit_paise, excluded.rental_days,
-    excluded.condition, excluded.copies, excluded.in_stock, excluded.note)`;
+    excluded.condition, excluded.copies, excluded.in_stock, excluded.note, excluded.url)`;
 
 /**
  * The single write path for offers. Every source calls this (the portal now; CSV, webhooks and
@@ -48,11 +50,12 @@ export async function upsertOffers(
   const values = rows.map(
     (r) => sql`(${providerId}::uuid, ${r.editionId}::uuid, ${r.type}, ${r.pricePaise},
       ${r.depositPaise}::int, ${r.rentalDays}::smallint, ${r.condition}, ${r.copies}::smallint,
-      ${r.inStock}, ${r.note}, ${source}, ${when}::timestamptz, ${when}::timestamptz)`,
+      ${r.inStock}, ${r.note}, ${r.url}, ${source}, ${when}::timestamptz, ${when}::timestamptz)`,
   );
   const result = await db.execute<{ id: string; created: boolean; changed: boolean }>(sql`
     insert into offers as o (provider_id, edition_id, type, price_paise, deposit_paise,
-      rental_days, condition, copies, in_stock, note, source, source_updated_at, last_verified_at)
+      rental_days, condition, copies, in_stock, note, url, source, source_updated_at,
+      last_verified_at)
     values ${sql.join(values, sql`, `)}
     on conflict (provider_id, edition_id, type) do update set
       price_paise = excluded.price_paise,
@@ -62,6 +65,7 @@ export async function upsertOffers(
       copies = excluded.copies,
       in_stock = excluded.in_stock,
       note = excluded.note,
+      url = excluded.url,
       source = excluded.source,
       source_updated_at = case when ${CHANGED} then excluded.source_updated_at
                                else o.source_updated_at end,
@@ -88,6 +92,7 @@ export async function updateOffer(
     copies: 'copies',
     inStock: 'in_stock',
     note: 'note',
+    url: 'url',
   };
   const sets: SQL[] = (Object.keys(patch) as (keyof OfferPatch)[]).map(
     (key) => sql`${sql.raw(columns[key])} = ${patch[key] ?? null}`,
@@ -133,6 +138,7 @@ interface OfferRow extends Record<string, unknown> {
   copies: number | null;
   in_stock: boolean;
   note: string | null;
+  url: string | null;
   source: Offer['source'];
   source_updated_at: string | Date;
   last_verified_at: string | Date;
@@ -157,6 +163,7 @@ const toOffer = (row: OfferRow): Offer => ({
   copies: row.copies,
   inStock: row.in_stock,
   note: row.note,
+  url: row.url,
   source: row.source,
   sourceUpdatedAt: iso(row.source_updated_at),
   lastVerifiedAt: iso(row.last_verified_at),
@@ -167,7 +174,7 @@ const OFFER_SELECT = sql`
     coalesce(e.title, w.title) as title, a.names as authors,
     exists (select 1 from covers c where c.edition_id = e.id and c.status = 'stored') as has_cover,
     o.type, o.price_paise, o.deposit_paise, o.rental_days, o.condition, o.copies, o.in_stock,
-    o.note, o.source, o.source_updated_at, o.last_verified_at
+    o.note, o.url, o.source, o.source_updated_at, o.last_verified_at
   from offers o
   join editions e on e.id = o.edition_id
   join works w on w.id = e.work_id

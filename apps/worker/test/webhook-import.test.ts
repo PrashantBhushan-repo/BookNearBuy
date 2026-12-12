@@ -72,6 +72,7 @@ describe('partner webhook messages', () => {
     copies: 2,
     inStock: true,
     note: null,
+    url: null,
     ...extra,
   });
   const matilda = async () =>

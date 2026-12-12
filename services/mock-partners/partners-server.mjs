@@ -8,6 +8,9 @@
  *   /seller/offers.json        "Paper Kite Books Online": new and used copies, prices in paise
  *   /rentals/offers.json       "Shelf Swap Rentals": books to rent for a few weeks
  *
+ * The seller gives each book a page on its own site (N7: "Go to seller" opens it); the rental
+ * service does not, so families go to its home page. The sites are made up (.example).
+ *
  * Prices and copies move with the hour of day, so a sync in a new hour has something to update.
  * Every answer carries an ETag; sending it back in If-None-Match gets 304 Not Modified.
  */
@@ -54,6 +57,7 @@ function sellerFeed() {
       pricePaise: (b.price - 10 * Math.max(0, wobble(i))) * 100,
       inStock: wobble(i) !== -2,
       note: 'Ships in 2 to 4 days',
+      url: `https://paperkite.example/books/${b.isbn}`,
     },
     ...(i % 3 === 0
       ? [
@@ -62,6 +66,7 @@ function sellerFeed() {
             type: 'used',
             pricePaise: Math.round(b.price * 0.45) * 100,
             condition: 'good',
+            url: `https://paperkite.example/books/${b.isbn}?used=1`,
           },
         ]
       : []),

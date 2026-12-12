@@ -11,3 +11,4 @@ export * from './offers.js';
 export * from './webhooks.js';
 export * from './syncs.js';
 export * from './compare.js';
+export * from './outbound.js';

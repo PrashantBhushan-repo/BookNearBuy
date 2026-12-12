@@ -578,6 +578,11 @@ export const offers = pgTable(
     copies: smallint('copies'),
     inStock: boolean('in_stock').notNull().default(true),
     note: text('note'),
+    /**
+     * This book on the place's own website (N7). "Go to seller" uses it only when it is on the
+     * same site as the place's `website`; otherwise families go to the website itself.
+     */
+    url: text('url'),
     /** portal, csv, webhook or sync: how this offer reached us. */
     source: text('source').notNull(),
     /** When the place last changed the offer (a new price, stock). */
@@ -599,6 +604,31 @@ export const offers = pgTable(
     check('offers_price_ck', sql`${t.pricePaise} >= 0 AND coalesce(${t.depositPaise}, 0) >= 0`),
     check('offers_rent_ck', sql`${t.type} <> 'rent' OR ${t.rentalDays} IS NOT NULL`),
     check('offers_used_ck', sql`${t.type} <> 'used' OR ${t.condition} IS NOT NULL`),
+  ],
+);
+
+/**
+ * How many families we sent to each place, per day, book and action (N7): "directions" or
+ * "website". Totals only: no visit, browser, account or address is part of a row.
+ * Filled by the worker from Redis day hashes; kept 400 days.
+ */
+export const outboundDaily = pgTable(
+  'outbound_daily',
+  {
+    day: date('day').notNull(),
+    providerId: uuid('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    editionId: uuid('edition_id')
+      .notNull()
+      .references(() => editions.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    clicks: integer('clicks').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.day, t.providerId, t.editionId, t.action] }),
+    index('outbound_daily_provider_idx').on(t.providerId, t.day),
+    check('outbound_daily_action_ck', sql`${t.action} IN ('directions', 'website')`),
   ],
 );
 

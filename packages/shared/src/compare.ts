@@ -58,6 +58,7 @@ export const liveOfferSchema = z.object({
   condition: z.enum(OFFER_CONDITIONS).nullable(),
   copies: z.number().int().nullable(),
   note: z.string().nullable(),
+  url: z.string().nullable(),
   source: z.enum(OFFER_SOURCES),
   sourceUpdatedAt: z.string(),
   lastVerifiedAt: z.string(),
