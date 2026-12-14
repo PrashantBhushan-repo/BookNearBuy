@@ -13,3 +13,4 @@ export * from './syncs.js';
 export * from './compare.js';
 export * from './outbound.js';
 export * from './local.js';
+export * from './telemetry.js';

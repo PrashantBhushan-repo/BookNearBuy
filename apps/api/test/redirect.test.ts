@@ -253,4 +253,24 @@ describe('GET /api/v1/r/:offerId', () => {
       'referrer-policy': 'no-referrer',
     });
   });
+
+  it('gives every answer a request id, keeping a well-formed one from the proxy', async () => {
+    const fresh = await app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(fresh.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+
+    const id = 'edge-7f3a9c21-4b8e';
+    const kept = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: { 'x-request-id': id },
+    });
+    expect(kept.headers['x-request-id']).toBe(id);
+
+    const injected = await app.inject({
+      method: 'GET',
+      url: '/api/v1/health',
+      headers: { 'x-request-id': 'bad id" level=fatal' },
+    });
+    expect(injected.headers['x-request-id']).not.toContain('bad');
+  });
 });

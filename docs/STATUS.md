@@ -1,9 +1,10 @@
 # BookNearBuy: status
 
 ## Current stage
-**N8 (hardening), features 1 and 2 of 4: built 2026-12-14**. Feature 1 (merged): real client
-addresses, salted rate-limit keys, click limits, security headers. Feature 2
-(`feature/n8-feed-pinning`): feed connections go only to the address that was checked. Plan in
+**N8 (hardening), features 1 to 3 of 4: built 2026-12-14**. Merged: real client addresses,
+salted rate-limit keys, click limits, security headers (1); feed connections only to the address
+that was checked (2). Feature 3 (`feature/n8-tracing`): one JSON log format, request ids and
+OpenTelemetry traces from the website through the API to the worker. Plan in
 `docs/stages/N8.md`. F1 to F5, R1 to R8, N1 to N7 and feature A (book review tool) are done and
 merged into `main`.
 Shops and libraries can claim their place and list books with prices: one at a time, by
@@ -91,6 +92,7 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | API metrics | http://127.0.0.1:3001/api/v1/metrics; ML: http://127.0.0.1:8000/metrics/ |
 | Prometheus | http://localhost:9095 (alerts at `/alerts`), with `--profile monitoring` |
 | Grafana | http://localhost:3005, dashboard "BookNearBuy service" (no sign-in locally) |
+| Jaeger (traces) | http://localhost:16686, with `--profile monitoring` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318` in `.env` |
 | S3 (SeaweedFS) | http://127.0.0.1:8333, bucket `booknearbuy` (covers under `covers/`, raw answers under `raw/`) |
 
 ## Commands
@@ -107,8 +109,19 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:studio` | Browse the database |
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
-| `docker compose --profile monitoring up -d` | Also start Prometheus and Grafana |
+| `docker compose --profile monitoring up -d` | Also start Prometheus, Grafana and Jaeger |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-14 (N8 feature 3)
+- New tests: shared 4 (paths, URLs, span attributes and names cleaned; request ids), server 5
+  (JSON lines with trace ids inside a span; Nest's calls as the same JSON; a span exported
+  without address, browser, query or PIN code; a BullMQ job continues the trace that queued it,
+  with a real Redis; tracing settings), API 1 (request id kept, made, or replaced).
+- Live with Jaeger: a book page is one trace across website and API; an admin upload is one
+  trace across API and worker; the trace id joins the API's and the worker's log lines; no
+  query string, PIN code or address in any exported span.
+- Logs are JSON in every process now. To read them as text locally, pipe through
+  `pnpm dlx pino-pretty`.
 
 ## Verified on 2026-12-14 (N8 feature 2)
 - New tests: worker 2 (a name unknown to real DNS reaches the test server only through our

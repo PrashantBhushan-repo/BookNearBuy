@@ -26,3 +26,5 @@ export * from './offers/syncs.js';
 export * from './offers/compare-queries.js';
 export * from './offers/nearby-stock.js';
 export * from './offers/outbound.js';
+export * from './observability/logger.js';
+export * from './observability/queue-telemetry.js';

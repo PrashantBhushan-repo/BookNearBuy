@@ -1,5 +1,5 @@
 import type { ApiEnv, ObjectStorage } from '@booknearbuy/server';
-import { DEFAULT_JOB_OPTIONS } from '@booknearbuy/server';
+import { DEFAULT_JOB_OPTIONS, queueTelemetry } from '@booknearbuy/server';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { ActivityModule } from './activity/activity.module.js';
@@ -29,6 +29,8 @@ export class AppModule {
         BullModule.forRoot({
           connection: { url: env.REDIS_URL },
           defaultJobOptions: DEFAULT_JOB_OPTIONS,
+          // A job continues the trace of whatever queued it (N8).
+          telemetry: queueTelemetry(),
         }),
         MetricsModule,
         HealthModule,
