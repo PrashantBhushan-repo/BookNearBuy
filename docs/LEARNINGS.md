@@ -1235,3 +1235,54 @@ more trips. So a trip counts only 3 views, fades with a 14-day half-life, and th
    `lookup`?
 3. The test uses a name that does not exist in real DNS. Why does the request reaching the test
    server prove that the connection used our checked answer?
+
+## Stage N8 feature 3: one log format, request ids and tracing (2026-12-14)
+
+**The problem**
+A slow book page touched three processes: the website rendered, the API answered four fetches,
+and sometimes a job ran later in the worker. Each wrote its own logs (Fastify's JSON, Nest's
+coloured text), with nothing to say which lines belonged to the same visit.
+
+**Concepts**
+- *Structured logs.* One JSON object per line (`level`, `time`, `service`, `msg`, fields) can be
+  searched and filtered by a log system; text lines can only be grepped. `PinoNestLogger` sends
+  Nest's `Logger` calls through the same pino instance as Fastify's request logs.
+- *Request id.* A name for one request, returned as `X-Request-Id`. A proxy may set one; we keep
+  it only if it looks like an id (`REQUEST_ID_PATTERN`), so nobody can write arbitrary text into
+  our logs through a header.
+- *Trace, span, context.* A trace is one piece of work across processes; a span is one timed step
+  in it (a page render, a SQL query, a job). The *context* (trace id + parent span id) travels in
+  the W3C `traceparent` header between processes, and in Node.js through `AsyncLocalStorage`
+  within one, so a span knows its parent without being passed around.
+- *Instrumentation.* Libraries (http, pg, ioredis, undici) are patched to create spans. Patching
+  must happen before the library is first imported: hence `node --import ./dist/tracing.js`,
+  which also registers the ES-module loader hook (`import-in-the-middle`).
+- *Propagation through a queue.* A job is not an HTTP request. `bullmq-otel` writes the context
+  into the job when it is added and restores it when the worker picks it up.
+- *Sampling.* `OTEL_TRACES_SAMPLER_ARG` keeps a share of new traces; `ParentBasedSampler` makes
+  the API follow the website's decision, so a trace is never half kept.
+
+**Decisions and trade-offs**
+- OpenTelemetry, not a vendor SDK: any collector works (Jaeger locally, a hosted one later) with
+  only an environment variable changed.
+- The OpenTelemetry 3.x packages assembled by hand rather than the all-in-one `sdk-node`, which
+  pulls in metrics, logs and gRPC exporters we do not use. Cost: about 40 lines of setup to own.
+- Tracing off by default: tests and `pnpm dev` pay nothing; turning it on is one line in `.env`.
+- Redaction in a span processor, not per instrumentation: one place that sees every span from
+  every library, including Next.js's own, which copied full fetch URLs (with a child's search)
+  into an attribute we would never have thought to configure. Found only by searching the
+  exported spans; the processor now cleans URLs inside any text attribute.
+- Next.js traces its fetches but does not send `traceparent`; the undici instrumentation adds it
+  through Node's diagnostics channel instead of wrapping every `fetch` call in the website.
+- JSON logs everywhere, also in development: less pleasant to read, but what you test locally
+  is what runs in production. `pnpm dlx pino-pretty` turns them back into text.
+- The website duplicates the 30-line redacting processor instead of importing `packages/server`
+  (which would drag database code into the Next.js build). The rules themselves are shared.
+
+**Questions to answer**
+1. A family says the Matilda page was slow at 6 pm. Starting from the API's log line for that
+   request, how do you find the website's render time and the SQL query that took longest?
+2. Why must `tracing.js` be loaded with `--import` rather than imported at the top of `main.ts`,
+   and what would silently happen if it were imported normally?
+3. A new library adds `http.request.header.referer` to its spans. Does our redaction catch it?
+   What would you change, and how would you test it?

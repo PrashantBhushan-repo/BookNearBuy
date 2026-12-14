@@ -1,4 +1,4 @@
-import { DEFAULT_JOB_OPTIONS, type WorkerEnv } from '@booknearbuy/server';
+import { DEFAULT_JOB_OPTIONS, queueTelemetry, type WorkerEnv } from '@booknearbuy/server';
 import { SYSTEM_QUEUE } from '@booknearbuy/shared';
 import { BullModule } from '@nestjs/bullmq';
 import { Module, type DynamicModule } from '@nestjs/common';
@@ -20,6 +20,8 @@ export class WorkerModule {
         BullModule.forRoot({
           connection: { url: env.REDIS_URL },
           defaultJobOptions: DEFAULT_JOB_OPTIONS,
+          // A job continues the trace of whatever queued it (N8).
+          telemetry: queueTelemetry(),
         }),
         BullModule.registerQueue({ name: SYSTEM_QUEUE }),
         CatalogModule.forRoot(env),

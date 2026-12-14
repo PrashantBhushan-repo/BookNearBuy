@@ -164,3 +164,15 @@ flowchart LR
 ```
 - Boost, never filter: at most 3 places up, nothing removed. Pure, in `packages/shared/src/local.ts`.
 - The point is used for one query; answers are `private, no-store`; logs drop query strings.
+
+## Logs and traces (N8)
+```mermaid
+flowchart LR
+  web[Website: instrumentation.ts] -->|fetch + traceparent| api[API: dist/tracing.js]
+  api -->|job + trace context, bullmq-otel| q[[BullMQ]] --> w[Worker: dist/tracing.js]
+  web & api & w -->|spans, redacted| col[(OTLP collector: Jaeger locally)]
+  api & w -->|JSON lines: service, request_id, trace_id| logs[(stdout)]
+```
+- Off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Health and metrics polls are not traced.
+- `RedactingSpanProcessor` runs in `onEnding`, before export: no addresses, browsers, query
+  strings or PIN codes leave the process. Same rules as the request logs (`loggablePath`).
