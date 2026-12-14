@@ -24,4 +24,5 @@ export * from './offers/stock-imports.js';
 export * from './offers/webhooks.js';
 export * from './offers/syncs.js';
 export * from './offers/compare-queries.js';
+export * from './offers/nearby-stock.js';
 export * from './offers/outbound.js';
