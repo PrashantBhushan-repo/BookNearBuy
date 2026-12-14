@@ -100,7 +100,7 @@ PostgreSQL for nearly all data.
 - [x] N5 Scheduled sync, online sellers, rentals
 - [x] N6 Ranking engine and compare page
 - [x] N7 Redirect and click tracking (built 2026-12-12)
-- [ ] R8 Local availability in recommendations (after N6)
+- [x] R8 Local availability in recommendations (built 2026-12-14)
 - [ ] N8 Hardening
 - [ ] L1 Deployment
 - [ ] L2 Portfolio polish
@@ -234,6 +234,10 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
 - 2026-12-12: N7 built: `/r/:offerId` redirects (directions, or the book on the seller's own
   site), no referrer, counted only as anonymous daily totals per place and book (never under GPC);
   offers gained an optional `url` through every write path; shops see "Sent your way" in the portal.
+- 2026-12-14: R8 built in a separate worktree (other sessions open in the main folder): fresh
+  nearby stock (5 km, per-source freshness limits) as notes on shelves, "On a shelf near you" and
+  "Borrow free nearby", the `local-boost` experiment (lift up to 3 places), and N7 trips counting
+  towards popularity. Live PostGIS query instead of a precomputed availability table (8 ms).
 - 2026-12-14: N8 started, split into 4 features (docs/stages/N8.md). Feature 1: the API trusts
   X-Forwarded-For only from TRUSTED_PROXIES (before, every visitor shared the website's address
   and one rate limit), daily-salted address keys, click limits, CSP with nonce and security

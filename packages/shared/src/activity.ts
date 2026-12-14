@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { bookSummarySchema } from './catalog.js';
 import { shelfExperimentSchema } from './experiments.js';
+import { feedLocationShape, hasBothOrNeither } from './local.js';
 
 /**
  * Anonymous activity. Nothing here identifies a person: no account, no child, no IP address, no
@@ -48,13 +49,24 @@ export const shelfSchema = z.object({
   books: z.array(bookSummarySchema),
   /** Set when this shelf is in an online experiment (R7): which one, and the variant shown. */
   experiment: shelfExperimentSchema.optional(),
+  /** R8: a line per book available nearby, e.g. "Borrow free · 1.4 km", by book id. */
+  notes: z.record(z.uuid(), z.string()).optional(),
 });
 export type Shelf = z.infer<typeof shelfSchema>;
+
+/** Present only when the request carried a point: how many books on the page are nearby (R8). */
+export const nearbySummarySchema = z.object({
+  radiusKm: z.number(),
+  /** Books on this page with a fresh, in-stock copy within the radius. */
+  books: z.number().int().nonnegative(),
+});
+export type NearbySummary = z.infer<typeof nearbySummarySchema>;
 
 export const childShelvesResponseSchema = z.object({
   shelves: z.array(shelfSchema),
   /** When the lists were computed; null when they were not ready and the catalogue was used. */
   builtAt: z.string().nullable(),
+  nearby: nearbySummarySchema.nullable().optional(),
 });
 export type ChildShelvesResponse = z.infer<typeof childShelvesResponseSchema>;
 
@@ -64,12 +76,21 @@ export type ChildShelvesResponse = z.infer<typeof childShelvesResponseSchema>;
 /** The age shown to visitors who have not chosen one (and have no child on an account). */
 export const DEFAULT_HOME_AGE = 8;
 
-export const homeFeedQuerySchema = z.object({
-  /** Shelves for this age. Wins over a child: a parent may browse other ages. */
-  age: z.coerce.number().int().min(6).max(14).optional(),
-  /** One of the signed-in parent's children; the first one when missing. */
-  child: z.uuid().optional(),
-});
+export const homeFeedQuerySchema = z
+  .object({
+    /** Shelves for this age. Wins over a child: a parent may browse other ages. */
+    age: z.coerce.number().int().min(6).max(14).optional(),
+    /** One of the signed-in parent's children; the first one when missing. */
+    child: z.uuid().optional(),
+    /** R8: the family's point, rounded in the browser. Never stored or logged. */
+    ...feedLocationShape,
+  })
+  .refine(hasBothOrNeither, { message: 'give both lat and lng, or neither', path: ['lng'] });
+
+/** A child's shelves (R8): an optional point, the same rules as the home feed. */
+export const childShelvesQuerySchema = z
+  .object(feedLocationShape)
+  .refine(hasBothOrNeither, { message: 'give both lat and lng, or neither', path: ['lng'] });
 
 export const homeFeedResponseSchema = z.object({
   /** The signed-in parent's children, to switch between; empty for everyone else. */
@@ -85,6 +106,7 @@ export const homeFeedResponseSchema = z.object({
   ]),
   shelves: z.array(shelfSchema),
   builtAt: z.string().nullable(),
+  nearby: nearbySummarySchema.nullable().optional(),
 });
 export type HomeFeedResponse = z.infer<typeof homeFeedResponseSchema>;
 

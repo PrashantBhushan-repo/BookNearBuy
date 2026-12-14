@@ -85,10 +85,23 @@ export function getChild(id: string): Promise<Child | null> {
   );
 }
 
+/** A point for a feed request (R8): already rounded; sent along, never kept. */
+export interface FeedPoint {
+  lat: number;
+  lng: number;
+}
+
+const pointQuery = (point?: FeedPoint) =>
+  point ? new URLSearchParams({ lat: String(point.lat), lng: String(point.lng) }) : null;
+
 /** Shelves for one of the parent's children, from the precomputed recommendation lists. */
-export function getChildShelves(id: string): Promise<ChildShelvesResponse | null> {
+export function getChildShelves(
+  id: string,
+  point?: FeedPoint,
+): Promise<ChildShelvesResponse | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return Promise.resolve(null);
-  return getWithSession(`recommendations/children/${id}`, (data) =>
+  const query = pointQuery(point);
+  return getWithSession(`recommendations/children/${id}${query ? `?${query}` : ''}`, (data) =>
     childShelvesResponseSchema.parse(data),
   );
 }
@@ -122,11 +135,16 @@ export function getExperimentResults(): Promise<ExperimentResult[] | null> {
 export async function getHomeFeed(query: {
   age?: number;
   child?: string;
+  point?: FeedPoint;
 }): Promise<HomeFeedResponse | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const params = new URLSearchParams();
   if (query.age !== undefined) params.set('age', String(query.age));
   if (query.child) params.set('child', query.child);
+  if (query.point) {
+    params.set('lat', String(query.point.lat));
+    params.set('lng', String(query.point.lng));
+  }
   // Global Privacy Control travels on to the API, which then leaves the page out of experiments.
   const sent: Record<string, string> = {};
   if ((await headers()).get('sec-gpc') === '1') sent['sec-gpc'] = '1';

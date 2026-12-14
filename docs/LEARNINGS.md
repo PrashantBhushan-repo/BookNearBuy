@@ -1120,6 +1120,56 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
 3. WhatsApp fetches `/r/<id>` to draw a link preview, Chrome prefetches it, and a parent with
    Global Privacy Control taps it. Which of the three are counted, which reach the seller, and why?
 
+## Stage R8: local availability in recommendations (2026-12-14)
+
+**Why recommendations need to know what is nearby**
+A list of perfect books is little use if none can be had this week. Families on BookNearBuy came
+to get a book, so a shelf that says "Borrow free · 1.4 km" turns a suggestion into a plan. The
+other way round matters too: a parent who drives to a shop and finds the book gone stops trusting
+every note we show, so only **fresh** stock counts here, stricter than the book page, which still
+lists older offers with a warning.
+
+**Boost, never filter**
+Filtering to nearby books would make shelves short and repetitive in a city with few listings
+(Nagpur has two fresh books for age 8 today) and would hide good books that are only online. A
+gentle lift (at most 3 places, nothing removed) keeps the recommender's order and nudges what is
+nearby. The rule is a pure function, tested like `rankOffers`.
+
+**A live query instead of a precomputed table**
+The playbook suggests a table of availability per 5 km grid cell, refreshed when offers change.
+That is a second copy of the offers that can go stale, plus a job and a trigger to keep it right,
+and grid cells blur distances. With a GiST index, "which of these 100 books has a fresh copy within
+5 km" is one query of about 8 ms. Precomputing would win at much larger scale; until measurements
+say so, the simpler design is the honest one.
+
+**How do we know it helps? An experiment, not an offline score**
+The R1 to R5 evaluation uses goodbooks-10k readers, who have no shops, so availability cannot be
+scored offline. Instead R7's machinery runs `local-boost`: each page with a point is `off` or
+`on` at random, and only two totals per day and variant are kept (shelf shown, book clicked).
+
+**The feedback loop, and its risk**
+"Directions" and "Go to seller" totals (N7) now feed popularity: a trip is the strongest sign a
+family wanted a book. Loops can run away: books near many families get more trips, rise, and get
+more trips. So a trip counts only 3 views, fades with a 14-day half-life, and the lift is capped.
+
+**Decisions and trade-offs**
+- Live PostGIS query (exact, fresh, 8 ms) against a precomputed table (faster at huge scale,
+  staleness and upkeep).
+- Show "On a shelf near you" with even one book (honest: "nothing nearby" would be false) against
+  a 4-book minimum (looks fuller, hides real copies). "Borrow free nearby" keeps 4, to be a selection.
+- Nearby shelves may repeat a book from another shelf (they answer "where", not "what") against
+  strict one-shelf-per-book (would empty them, as the first test run showed).
+- No availability feature in the ranker (cannot be trained offline) against adding one (it would
+  learn nothing from goodbooks and might mislead).
+
+**Questions you should be able to answer**
+1. A shop's webhook confirmed a copy 58 hours ago. Why does the book page show it but the home
+   page's "On a shelf near you" not? Which constant decides, and where is it shared?
+2. A book is 20th on an interest list and on a shelf 500 m away. Can the lift put it on the
+   visible shelf of 12? Why was the lift capped, and what would filtering do instead?
+3. Why can't the goodbooks evaluation tell us whether R8 helps, and what exactly does the
+   `local-boost` experiment count? What does it never record?
+
 ## Stage N8 feature 1: client addresses, limits and security headers (2026-12-14)
 
 **Concepts**

@@ -3,14 +3,17 @@
 ## Current stage
 **N8 (hardening), feature 1 of 4: built 2026-12-14** on `feature/n8-hardening`: real client
 addresses, salted rate-limit keys, click limits, security headers. Plan in `docs/stages/N8.md`.
-F1 to F5, R1 to R7, N1 to N7 and feature A (book review tool) are done and merged into `main`.
+F1 to F5, R1 to R8, N1 to N7 and feature A (book review tool) are done and merged into `main`.
 Shops and libraries can claim their place and list books with prices: one at a time, by
 uploading a .csv or .xlsx stock file, or from their own software through signed webhooks.
 Libraries, online sellers and rental services that publish a feed are read on a schedule.
-Book pages now compare every way to get the book: places nearest first (by distance band), then
+Book pages compare every way to get the book: places nearest first (by distance band), then
 cheapest, then online sellers and rentals, each with how fresh it is. "Directions" and "Go to
-seller" now send the family there through `/r/:offerId`, which counts the click as an anonymous
-daily total that the place sees in its portal.
+seller" send the family there through `/r/:offerId`, which counts the click as an anonymous
+daily total that the place sees in its portal. With a saved PIN code or location, the home page
+and each child's shelves show which books a shop or library within 5 km has today, add "On a
+shelf near you" and "Borrow free nearby", and (experiment `local-boost`) lift nearby books up to
+3 places (R8). Left after N8: L1 (deployment), L2 (portfolio polish).
 
 Work happens feature by feature on `feature/...` branches, merged into `main` when complete and
 CI is green.
@@ -118,6 +121,23 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
   experiment clicks through the website answered 204 (404 before); every header present.
 - Found by a test: a slow first Redis call made a process keep its own address salt all day,
   splitting limits per process; a failed call is now retried after 30 s.
+## Verified on 2026-12-14 (R8)
+- Tests: shared 42 (boost, notes, location parameters), API `nearby-feed` 6 (Testcontainers: a
+  library 1 km away, a shop 30 km away, a stale and a sold-out offer; the lift in both variants),
+  Python `test_r8` (trips count 3 views and halve every 14 days), browser 81 passed and 23
+  skipped without an API, as in CI. On their own: server 98/98, worker 74/74, ML 39/39, R8 API
+  tests 6/6. One full API run gave 122/123: an R8 note check missed, most likely the nearby
+  lookup failing quietly under load (pages are then drawn without notes, by design); it passed
+  alone. Running all packages at once overloads Docker on this laptop (6.7 GB) while another
+  session also runs tests, so CI is the judge of the combined run.
+- Real local data (6,546 books, 6,819 places, 25 offers): near Sitabuldi, Crossword's two fresh
+  CSV offers appear ("Rent for ₹30 · 1.2 km", "₹120 used · 1.2 km") and its three webhook offers,
+  58 hours old against a 48-hour limit, do not; near a Kerala library 4 books show on both nearby
+  shelves and on "Popular". Without a point the response is unchanged.
+- Home feed, 200 sequential requests on this laptop: no point p50 15.6 ms, p95 20.7 ms; with a
+  point p50 23 ms, p95 28 ms. The nearby query itself: 7 to 10 ms.
+- Found while testing: the local Redis container had lost its port forward (API "redis: down",
+  every page waiting 300 ms for the fallback). Recreating the container fixed it; data kept.
 
 ## Verified on 2026-12-12 (N7)
 - New tests: shared 10 (same-site check incl. look-alike hosts, destination fallbacks, directions

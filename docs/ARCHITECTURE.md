@@ -149,3 +149,17 @@ flowchart LR
   an editor approves a `provider_claims` row. Portal routes check membership on every request.
 - **Freshness is data.** `source_updated_at` (last real change) and `last_verified_at` (last
   confirmation) on every offer; the book page (N6) shows them and marks old ones.
+
+## Recommendations near the family (R8)
+```mermaid
+flowchart LR
+  browser([Browser: saved PIN or rounded point]) -->|?pin= / ?near=| page[Home or child page]
+  page -->|GET /recommendations/home?lat&lng| api[RecommendationsController]
+  api -->|1 lists| redis[(Redis rec:build:*)]
+  api -->|2 books| pg[(works)]
+  api -->|3 nearbyStock: fresh, in stock, ST_DWithin 5 km| pg2[(offers + providers)]
+  api -->|4 boostAvailable on 'local-boost: on' pages, notes, nearby shelves| page
+  out[(outbound_daily, N7)] --> ml[ML feed rebuild: trips count as reads] --> redis
+```
+- Boost, never filter: at most 3 places up, nothing removed. Pure, in `packages/shared/src/local.ts`.
+- The point is used for one query; answers are `private, no-store`; logs drop query strings.

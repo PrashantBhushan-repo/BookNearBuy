@@ -1,7 +1,20 @@
-import { listBooks, trendingBooks, type Database } from '@booknearbuy/server';
-import { INTEREST_NAMES, languageName, type Child } from '@booknearbuy/shared';
+import {
+  booksNearby,
+  listBooks,
+  summariesByIds,
+  trendingBooks,
+  type Database,
+} from '@booknearbuy/server';
+import {
+  INTEREST_NAMES,
+  languageName,
+  NEARBY_RADIUS_KM,
+  type BookSummary,
+  type Child,
+  type ShelfExperiment,
+} from '@booknearbuy/shared';
 import type { Assign } from '../experiments/experiments.service.js';
-import type { ShelfPlan } from './feed.service.js';
+import type { NearbyRequest, ShelfPlan } from './feed.service.js';
 import { profileKey, shelfAgeOf } from './profile-key.js';
 
 type Db = Database['db'];
@@ -115,4 +128,78 @@ export function agePlans(db: Db, age: number, assign: Assign = NO_EXPERIMENT): S
       load: () => listBooks(db, { schoolClass, language: 'en', limit: 12 }),
     },
   ];
+}
+
+/** "Borrow free nearby" needs this many books: a real selection, not a repeat of one copy. */
+const BORROW_MIN_BOOKS = 4;
+
+async function nearbyShelfBooks(
+  db: Db,
+  near: NearbyRequest,
+  age: number,
+  borrowOnly: boolean,
+): Promise<BookSummary[]> {
+  const stock = await booksNearby(db, near, {
+    age,
+    borrowOnly,
+    limit: 24,
+    radiusKm: NEARBY_RADIUS_KM,
+    now: new Date(),
+  });
+  return summariesByIds(
+    db,
+    stock.map((s) => s.workId),
+  );
+}
+
+/**
+ * R8: two shelves of what shops and libraries near the family have for this age right now,
+ * fresh stock only. Shown only when the page carries a point and has enough books.
+ */
+export function nearbyPlans(
+  db: Db,
+  near: NearbyRequest,
+  age: number,
+  keep?: (book: BookSummary) => boolean,
+): ShelfPlan[] {
+  const km = NEARBY_RADIUS_KM;
+  return [
+    {
+      key: 'near:any',
+      title: 'On a shelf near you',
+      why: `Books for age ${age} that a bookshop, stall or library within ${km} km says it has today. Each one shows where and for how much.`,
+      load: () => nearbyShelfBooks(db, near, age, false),
+      // Even one real copy nearby is worth showing; hiding it would make "nothing near you" untrue.
+      minBooks: 1,
+      independent: true,
+      ...(keep ? { keep } : {}),
+    },
+    {
+      key: 'near:borrow',
+      title: 'Borrow free nearby',
+      why: `Library copies within ${km} km, confirmed recently. Some libraries ask for a membership.`,
+      load: () => nearbyShelfBooks(db, near, age, true),
+      minBooks: BORROW_MIN_BOOKS,
+      independent: true,
+      ...(keep ? { keep } : {}),
+    },
+  ];
+}
+
+/**
+ * R8 with a point: puts the nearby shelves second (after "Picked for" or "Popular"), and runs the
+ * "local-boost" experiment on the list shelves that have no experiment of their own. One variant
+ * for the whole page; without an assignment (Global Privacy Control) nothing is lifted.
+ */
+export function withNearby(
+  plans: ShelfPlan[],
+  nearby: ShelfPlan[],
+  local: ShelfExperiment | undefined,
+): ShelfPlan[] {
+  const lifted = plans.map((plan) =>
+    plan.list && !plan.experiment && local
+      ? { ...plan, experiment: local, boostNearby: local.variant === 'on' }
+      : plan,
+  );
+  return [...lifted.slice(0, 1), ...nearby, ...lifted.slice(1)];
 }

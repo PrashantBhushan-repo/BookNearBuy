@@ -6,10 +6,13 @@ import {
   type Database,
 } from '@booknearbuy/server';
 import {
+  childShelvesQuerySchema,
   DEFAULT_HOME_AGE,
   homeFeedQuerySchema,
+  NEARBY_RADIUS_KM,
   popularQuerySchema,
   type BookSummary,
+  type Child,
   type ChildShelvesResponse,
   type HomeFeedResponse,
 } from '@booknearbuy/shared';
@@ -32,9 +35,38 @@ import { ExperimentsService } from '../experiments/experiments.service.js';
 import { OptionalSessionGuard, SessionGuard, type RequestWithAccount } from '../auth/guards.js';
 import { validate } from '../common/validate.js';
 import { DATABASE, REDIS } from '../infrastructure/infrastructure.module.js';
-import { FeedService, serverTiming, withTimeout } from './feed.service.js';
+import {
+  FeedService,
+  serverTiming,
+  withTimeout,
+  type NearbyRequest,
+  type ShelfPlan,
+} from './feed.service.js';
 import { shelfAgeOf } from './profile-key.js';
-import { agePlans, childPlans } from './shelf-plans.js';
+import { agePlans, childPlans, nearbyPlans, withNearby } from './shelf-plans.js';
+import type { Assign } from '../experiments/experiments.service.js';
+
+/** Both coordinates, or nothing: the point arrives rounded and is used for this request only. */
+function pointOf(query: { lat?: number; lng?: number }): NearbyRequest | undefined {
+  return query.lat !== undefined && query.lng !== undefined
+    ? { lat: query.lat, lng: query.lng }
+    : undefined;
+}
+
+/** R8: with a point, the nearby shelves and the "local-boost" experiment join the plans. */
+function addNearby(
+  db: Database['db'],
+  plans: ShelfPlan[],
+  near: NearbyRequest | undefined,
+  age: number,
+  assign: Assign,
+  child?: Child,
+): ShelfPlan[] {
+  if (!near) return plans;
+  const languages = child ? new Set([...child.languages, 'und']) : null;
+  const keep = languages ? (book: BookSummary) => languages.has(book.language) : undefined;
+  return withNearby(plans, nearbyPlans(db, near, age, keep), assign('local-boost'));
+}
 
 /**
  * Recommendations, served from lists the ML service precomputed into Redis (stages R2 to R5).
@@ -85,7 +117,8 @@ export class RecommendationsController {
     @Query() query: unknown,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<HomeFeedResponse> {
-    const { age, child: childId } = validate(homeFeedQuerySchema, query);
+    const { age, child: childId, ...location } = validate(homeFeedQuerySchema, query);
+    const near = pointOf(location);
     const children = request.account
       ? await listChildren(this.database.db, request.account.id)
       : [];
@@ -100,10 +133,12 @@ export class RecommendationsController {
 
     const shownAge = child ? shelfAgeOf(child) : (age ?? DEFAULT_HOME_AGE);
     const assign = this.experiments.assigner(hasPrivacySignal(request));
+    const plans = child
+      ? childPlans(this.database.db, child, assign)
+      : agePlans(this.database.db, shownAge, assign);
     const feed = await this.feeds.assemble(
-      child
-        ? childPlans(this.database.db, child, assign)
-        : agePlans(this.database.db, shownAge, assign),
+      addNearby(this.database.db, plans, near, shownAge, assign, child),
+      near,
     );
     await this.experiments.countShown(feed.shelves);
     reply.header('Server-Timing', serverTiming(feed.timing));
@@ -115,6 +150,7 @@ export class RecommendationsController {
         : { kind: 'age', age: shownAge },
       shelves: feed.shelves,
       builtAt: feed.builtAt,
+      nearby: near ? { radiusKm: NEARBY_RADIUS_KM, books: feed.nearbyBooks ?? 0 } : null,
     };
   }
 
@@ -127,16 +163,27 @@ export class RecommendationsController {
   async forChild(
     @Req() request: RequestWithAccount,
     @Param('id') id: string,
+    @Query() query: unknown,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<ChildShelvesResponse> {
+    const near = pointOf(validate(childShelvesQuerySchema, query));
     const child = request.account
       ? await findChild(this.database.db, request.account.id, validate(z.uuid(), id))
       : null;
     if (!child) throw new NotFoundException('No such child on your account');
     const assign = this.experiments.assigner(hasPrivacySignal(request));
-    const feed = await this.feeds.assemble(childPlans(this.database.db, child, assign));
+    const plans = childPlans(this.database.db, child, assign);
+    const feed = await this.feeds.assemble(
+      addNearby(this.database.db, plans, near, shelfAgeOf(child), assign, child),
+      near,
+    );
     await this.experiments.countShown(feed.shelves);
     reply.header('Server-Timing', serverTiming(feed.timing));
-    return { shelves: feed.shelves, builtAt: feed.builtAt };
+    reply.header('Cache-Control', 'private, no-store');
+    return {
+      shelves: feed.shelves,
+      builtAt: feed.builtAt,
+      nearby: near ? { radiusKm: NEARBY_RADIUS_KM, books: feed.nearbyBooks ?? 0 } : null,
+    };
   }
 }
