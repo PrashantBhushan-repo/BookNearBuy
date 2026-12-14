@@ -1,9 +1,11 @@
 # BookNearBuy: status
 
 ## Current stage
-**N8 (hardening), feature 1 of 4: built 2026-12-14** on `feature/n8-hardening`: real client
-addresses, salted rate-limit keys, click limits, security headers. Plan in `docs/stages/N8.md`.
-F1 to F5, R1 to R8, N1 to N7 and feature A (book review tool) are done and merged into `main`.
+**N8 (hardening), features 1 and 2 of 4: built 2026-12-14**. Feature 1 (merged): real client
+addresses, salted rate-limit keys, click limits, security headers. Feature 2
+(`feature/n8-feed-pinning`): feed connections go only to the address that was checked. Plan in
+`docs/stages/N8.md`. F1 to F5, R1 to R8, N1 to N7 and feature A (book review tool) are done and
+merged into `main`.
 Shops and libraries can claim their place and list books with prices: one at a time, by
 uploading a .csv or .xlsx stock file, or from their own software through signed webhooks.
 Libraries, online sellers and rental services that publish a feed are read on a schedule.
@@ -107,6 +109,11 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose --profile monitoring up -d` | Also start Prometheus and Grafana |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-14 (N8 feature 2)
+- New tests: worker 2 (a name unknown to real DNS reaches the test server only through our
+  lookup, asked once per connection; a private answer at connection time is refused and not
+  retried; a name that cannot be found is retried). Worker tests and sync runner pass.
 
 ## Verified on 2026-12-14 (N8 feature 1)
 - New tests: server 1 (`TRUSTED_PROXIES` default, ranges, bad value refused), API 6 (salted
@@ -390,9 +397,8 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
   rows still show sample availability lines ("Borrow free · 1.4 km") for sample books only;
   real availability on shelves is R8. A physical place without a location is listed with the
   online offers.
-- N5: the DNS check
-  happens before the request, so a feed host that changes its answer between check and fetch
-  (DNS rebinding) is not caught; pinning the address is for N8. Only the first page's ETag is
+- N5: (DNS rebinding was closed in N8: the address is checked inside the connection.) Only the
+  first page's ETag is
   used, so a paged feed is re-read in full when anything changes. A large seller feed of books
   new to us queues many Open Library lookups (one a second); those offers are saved on the next
   run after the lookup. No history of past runs (only the last), and no email when a feed keeps

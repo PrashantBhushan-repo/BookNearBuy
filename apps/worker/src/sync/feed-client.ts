@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
+import { Agent, fetch, type Response } from 'undici';
 
 /** A problem reading a feed. `retryable` ones (network, 5xx, 429) are tried again later. */
 export class FeedError extends Error {
@@ -53,7 +54,7 @@ export interface FeedFetchOptions {
   maxBytes: number;
   /** Development only: the mock partners run on this machine. */
   allowPrivate: boolean;
-  /** For tests: how a host name becomes addresses. */
+  /** For tests: how a host name becomes addresses (used for the connection itself). */
   resolve?: (host: string) => Promise<string[]>;
 }
 
@@ -63,22 +64,52 @@ export type FeedPage =
 const resolveHost = async (host: string) =>
   (await lookup(host, { all: true })).map((entry) => entry.address);
 
-async function checkHost(url: URL, options: FeedFetchOptions): Promise<void> {
-  if (options.allowPrivate) return;
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  let addresses: string[];
-  try {
-    addresses = isIP(host) ? [host] : await (options.resolve ?? resolveHost)(host);
-  } catch {
-    throw new FeedError(`Could not find ${host}`, true);
-  }
-  if (!addresses.length || addresses.some(isPrivateAddress)) {
-    throw new FeedError(
-      `${host} is a private address; feeds must be on the public internet`,
-      false,
-    );
-  }
+const privateHost = (host: string) =>
+  new FeedError(`${host} is a private address; feeds must be on the public internet`, false);
+
+/**
+ * How the connection finds the feed's address (N8). The name is resolved once, here, and every
+ * address is checked before the socket connects to it. Checking first and letting the HTTP
+ * client resolve again would leave a gap: a hostile DNS server can answer a public address to
+ * the check and a private one to the connection (DNS rebinding).
+ */
+export function guardedLookup(
+  resolve: (host: string) => Promise<string[]>,
+  allowPrivate: boolean,
+): LookupFunction {
+  return (hostname, options, callback) => {
+    const answer = callback as (
+      error: Error | null,
+      address?: string | { address: string; family: number }[],
+      family?: number,
+    ) => void;
+    resolve(hostname)
+      .catch(() => {
+        throw new FeedError(`Could not find ${hostname}`, true);
+      })
+      .then((addresses) => {
+        if (!addresses.length) throw new FeedError(`Could not find ${hostname}`, true);
+        if (!allowPrivate && addresses.some(isPrivateAddress)) throw privateHost(hostname);
+        const entries = addresses.map((address) => ({ address, family: isIP(address) }));
+        const first = entries[0] as { address: string; family: number };
+        if (options.all) answer(null, entries);
+        else answer(null, first.address, first.family);
+      })
+      .catch((error: Error) => answer(error));
+  };
 }
+
+/** A host written as an address never reaches `lookup`, so it is checked here. */
+function checkLiteralHost(url: URL, options: FeedFetchOptions): void {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (!options.allowPrivate && isIP(host) && isPrivateAddress(host)) throw privateHost(host);
+}
+
+/** The error behind undici's "fetch failed", when it is one of ours. */
+const feedErrorIn = (error: unknown): FeedError | undefined => {
+  for (let e = error; e instanceof Error; e = e.cause) if (e instanceof FeedError) return e;
+  return undefined;
+};
 
 /** Reads the body, stopping as soon as it passes the limit (Content-Length can lie or be missing). */
 async function readLimited(response: Response, maxBytes: number): Promise<string> {
@@ -108,11 +139,24 @@ export async function fetchFeedPage(rawUrl: string, options: FeedFetchOptions): 
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new FeedError('Feeds must use http or https', false);
   }
-  await checkHost(url, options);
+  checkLiteralHost(url, options);
 
+  // One connection pool per page read, whose every connection goes through guardedLookup.
+  const agent = new Agent({
+    connect: { lookup: guardedLookup(options.resolve ?? resolveHost, options.allowPrivate) },
+  });
+  try {
+    return await readPage(url, options, agent);
+  } finally {
+    await agent.close();
+  }
+}
+
+async function readPage(url: URL, options: FeedFetchOptions, agent: Agent): Promise<FeedPage> {
   let response: Response;
   try {
     response = await fetch(url, {
+      dispatcher: agent,
       redirect: 'manual',
       signal: AbortSignal.timeout(options.timeoutMs),
       headers: {
@@ -122,7 +166,10 @@ export async function fetchFeedPage(rawUrl: string, options: FeedFetchOptions): 
       },
     });
   } catch (error) {
-    throw new FeedError(`Could not reach the feed: ${(error as Error).message}`, true);
+    const ours = feedErrorIn(error);
+    if (ours) throw ours;
+    const reason = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    throw new FeedError(`Could not reach the feed: ${(reason as Error).message}`, true);
   }
 
   if (response.status === 304) return { status: 'not-modified' };

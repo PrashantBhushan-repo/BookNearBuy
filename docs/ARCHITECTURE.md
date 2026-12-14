@@ -106,7 +106,8 @@ flowchart LR
   run --> look[[enrich-isbn per unknown ISBN]]
 ```
 - The schedule lives in `provider_syncs.next_run_at`; BullMQ only ticks once a minute.
-- The fetch refuses private addresses (production), redirects, more than 10 MB a page and 50
+- The fetch refuses private addresses (production), checked inside the connection's own DNS
+  lookup since N8 so the checked address is the one connected to (no DNS rebinding), redirects, more than 10 MB a page and 50
   pages. Network errors and 5xx retry; other errors are recorded on the sync for a person.
 - Online sellers and rental services are `providers` rows with no location.
 
