@@ -1,19 +1,15 @@
 import type { HomeFeedResponse } from '@booknearbuy/shared';
-import {
-  BookShelf,
-  FreshnessTag,
-  NavTabs,
-  SearchField,
-  ShelfBook,
-  cn,
-  formatAge,
-} from '@booknearbuy/ui';
+import { BookShelf, NavTabs, SearchField, ShelfBook, cn, formatAge } from '@booknearbuy/ui';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { ExperimentClicks } from '../components/activity';
+import { NearbyBox } from '../components/nearby-box';
+import { OriginSync } from '../components/origin-sync';
 import { SampleNote } from '../components/sample-note';
-import { SAMPLE_AREA, type SampleWork } from '../fixtures/sample-data';
+import type { SampleWork } from '../fixtures/sample-data';
 import { bookAgeLabel } from '../lib/books';
-import { availabilityLine, getWork, offersFor, workLang } from '../lib/catalogue';
+import { availabilityLine, getWork, workLang } from '../lib/catalogue';
+import { feedLocation, withQuery } from '../lib/feed-location';
 import { CONTAINER } from '../lib/layout';
 import { getHomeFeed } from '../lib/session';
 
@@ -82,27 +78,22 @@ export default async function HomePage({ searchParams }: PageProps<'/'>) {
   const child = typeof params.child === 'string' ? params.child : undefined;
   // One request for every shelf (R6). A child id that is not this parent's falls back to the
   // default view rather than an error page.
-  const feed = (await getHomeFeed({ age, child })) ?? (child ? await getHomeFeed({}) : null);
-  // The nearest copy of each book, one line per book.
-  const nearby = [
-    'harry-potter-philosophers-stone',
-    'idgah',
-    'wings-of-fire',
-    'diary-of-a-wimpy-kid',
-  ]
-    .flatMap((id) =>
-      offersFor(id, now)
-        .filter((offer) => (offer.distanceKm ?? 99) <= 3.5)
-        .sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0))
-        .slice(0, 1),
-    )
-    .sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
+  // R8: with a saved location in the address, shelves also show what is on a shelf nearby.
+  const location = await feedLocation(params);
+  const { point } = location;
+  const feed =
+    (await getHomeFeed({ age, child, point })) ?? (child ? await getHomeFeed({ point }) : null);
 
   return (
     <>
+      <Suspense>
+        <OriginSync />
+      </Suspense>
       <section className={cn(CONTAINER, 'grid gap-10 pt-10 pb-14 lg:grid-cols-[7fr_5fr] lg:pt-16')}>
         <div className="max-w-2xl">
-          <p className="label-caps text-ink-soft">Near {SAMPLE_AREA}</p>
+          <p className="label-caps text-ink-soft">
+            {location.origin ? `Near ${location.origin.label}` : 'For readers aged 6 to 14'}
+          </p>
           <h1 className="mt-3 font-display text-2xl tracking-tight text-ink sm:text-3xl">
             Which book are you after?
           </h1>
@@ -137,65 +128,25 @@ export default async function HomePage({ searchParams }: PageProps<'/'>) {
           </p>
         </div>
 
-        <aside
-          aria-labelledby="on-shelves"
-          className="self-start rounded-xs border border-rule bg-card px-5 pt-4 pb-5"
-        >
-          <h2 id="on-shelves" className="label-caps text-ink-soft">
-            On shelves near you today
-          </h2>
-          <ul className="mt-3 border-t border-rule">
-            {nearby.map((offer) => {
-              const work = getWork(offer.workId);
-              if (!work) return null;
-              return (
-                <li
-                  key={`${offer.workId}-${offer.providerId}`}
-                  className="border-b border-rule py-3"
-                >
-                  <Link
-                    href={`/books/${work.id}`}
-                    lang={workLang(work)}
-                    className="font-display text-base leading-snug text-ink hover:underline hover:underline-offset-4"
-                  >
-                    {work.title}
-                  </Link>
-                  <p className="mt-0.5 text-sm text-ink-soft">
-                    {offer.type === 'borrow'
-                      ? `${offer.copies ?? 1} to borrow`
-                      : `${offer.type === 'used' ? 'Used' : 'New'}, ₹${offer.price}`}{' '}
-                    at {offer.provider.name}, <span className="tabular">{offer.distanceKm} km</span>
-                  </p>
-                  <FreshnessTag
-                    className="mt-1"
-                    updatedAt={offer.updatedAt}
-                    staleAfterHours={offer.provider.staleAfterHours}
-                    now={now}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <SampleNote className="mt-4" />
-        </aside>
+        <NearbyBox feed={feed} location={location} />
       </section>
 
       <div className={cn(CONTAINER, 'flex flex-col gap-14')}>
         {feed && feed.shelves.length > 0 ? (
           <>
-            <FeedHeader feed={feed} now={now} />
+            <FeedHeader feed={feed} now={now} query={location.query} />
             {feed.shelves.map((shelf) => {
               const books = (
                 <BookShelf key={shelf.key} title={shelf.title} why={shelf.why}>
                   {shelf.books.map((book) => (
                     <ShelfBook
                       key={book.id}
-                      href={`/books/${book.slug}`}
+                      href={withQuery(`/books/${book.slug}`, location.query)}
                       title={book.title}
                       authors={book.authors}
                       coverSrc={book.cover?.card}
                       lang={book.language === 'en' ? undefined : book.language}
-                      meta={bookAgeLabel(book)}
+                      meta={shelf.notes?.[book.id] ?? bookAgeLabel(book)}
                     />
                   ))}
                 </BookShelf>
@@ -222,7 +173,16 @@ export default async function HomePage({ searchParams }: PageProps<'/'>) {
  * their children or browse an age; visitors pick an age. Every choice is a link, so nothing
  * about a visitor is stored.
  */
-function FeedHeader({ feed, now }: { feed: HomeFeedResponse; now: Date }) {
+function FeedHeader({
+  feed,
+  now,
+  query,
+}: {
+  feed: HomeFeedResponse;
+  now: Date;
+  /** The location part of the address, kept on every tab link (R8). */
+  query: string;
+}) {
   const { selected, children } = feed;
   const shownAge = selected.age;
   return (
@@ -265,12 +225,12 @@ function FeedHeader({ feed, now }: { feed: HomeFeedResponse; now: Date }) {
           label="Whose books"
           tabs={[
             ...children.map((c) => ({
-              href: `/?child=${c.id}`,
+              href: withQuery(`/?child=${c.id}`, query),
               label: c.nickname,
               current: selected.kind === 'child' && selected.childId === c.id,
             })),
             {
-              href: `/?age=${shownAge}`,
+              href: withQuery(`/?age=${shownAge}`, query),
               label: 'Browse by age',
               current: selected.kind === 'age',
             },
@@ -281,7 +241,7 @@ function FeedHeader({ feed, now }: { feed: HomeFeedResponse; now: Date }) {
         <NavTabs
           label="Age"
           tabs={AGES.map((a) => ({
-            href: `/?age=${a}`,
+            href: withQuery(`/?age=${a}`, query),
             label: a === 6 ? 'Age 6' : String(a),
             current: a === shownAge,
           }))}

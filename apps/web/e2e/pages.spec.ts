@@ -461,3 +461,30 @@ test('a new account opens the shop portal; only editors see place claims', async
   await page.goto('/admin/claims');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Place claims are for editors');
 });
+
+test('home lists books on a shelf near the saved PIN code, or says how to get them', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  // Without a saved location the box explains itself and claims nothing.
+  await expect(page.getByRole('heading', { name: 'On shelves near you' })).toBeVisible();
+  await expect(page.getByText(/Choose your PIN code or location/)).toBeVisible();
+
+  const lookup = await request.get('/api/v1/locations/pincode/440012').catch(() => null);
+  test.skip(!lookup?.ok(), 'The API (with PIN codes and offers) is not running');
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'booknearbuy-origin',
+      JSON.stringify({ label: 'Dhantoli, Nagpur', lat: 21.135, lng: 79.08, pincode: '440012' }),
+    ),
+  );
+  await page.goto('/?age=8');
+  await expect(page).toHaveURL(/[?&]pin=440012/);
+  await expect(page.getByRole('heading', { name: /^On shelves near Dhantoli/ })).toBeVisible();
+  // The age tabs keep the location.
+  await expect(page.getByRole('link', { name: '9', exact: true })).toHaveAttribute(
+    'href',
+    /pin=440012/,
+  );
+});

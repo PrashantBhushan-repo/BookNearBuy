@@ -34,7 +34,7 @@ import {
 import { CONTAINER } from '../../../lib/layout';
 import { compareOffers, compareToViews } from '../../../lib/offers';
 import { resolveOrigin, type Origin } from '../../../lib/places';
-import { OriginSync } from './origin-sync';
+import { OriginSync } from '../../../components/origin-sync';
 import { EditionPicker } from './edition-picker';
 import { OfferTabs } from './offer-tabs';
 
