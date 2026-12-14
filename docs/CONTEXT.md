@@ -234,3 +234,7 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
 - 2026-12-12: N7 built: `/r/:offerId` redirects (directions, or the book on the seller's own
   site), no referrer, counted only as anonymous daily totals per place and book (never under GPC);
   offers gained an optional `url` through every write path; shops see "Sent your way" in the portal.
+- 2026-12-14: N8 started, split into 4 features (docs/stages/N8.md). Feature 1: the API trusts
+  X-Forwarded-For only from TRUSTED_PROXIES (before, every visitor shared the website's address
+  and one rate limit), daily-salted address keys, click limits, CSP with nonce and security
+  headers; experiment clicks from the website were getting 404 since R7 (fixed).

@@ -25,6 +25,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { validate } from '../common/validate.js';
 import { API_ENV } from '../infrastructure/infrastructure.module.js';
 import { AuthService, type SignedIn } from './auth.service.js';
+import { ClientAddresses } from '../common/client-addresses.js';
 import { SameSiteGuard, SessionGuard, type RequestWithAccount } from './guards.js';
 
 const accepted = (message: string) => ({ message });
@@ -35,13 +36,15 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    @Inject(ClientAddresses) private readonly addresses: ClientAddresses,
   ) {}
 
   @Post('signup')
   @UseGuards(SameSiteGuard)
   @HttpCode(HttpStatus.ACCEPTED)
   async signup(@Body() body: unknown, @Req() request: FastifyRequest) {
-    await this.auth.signup(validate(signupRequestSchema, body), request.ip);
+    const input = validate(signupRequestSchema, body);
+    await this.auth.signup(input, await this.addresses.keyFor(request));
     return accepted('Check your email for a link to confirm your address.');
   }
 

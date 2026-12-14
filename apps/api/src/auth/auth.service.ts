@@ -71,8 +71,9 @@ export class AuthService {
   ) {}
 
   /** Always the same answer, whether or not the address is new. */
-  async signup(input: SignupRequest, ip: string): Promise<void> {
-    if (await this.limiter.hit(LIMITS.signupsPerIp, ip)) throw new TooManyAttempts();
+  /** `addressKey` is the salted key of the visitor's address (ClientAddresses), never the address. */
+  async signup(input: SignupRequest, addressKey: string): Promise<void> {
+    if (await this.limiter.hit(LIMITS.signupsPerIp, addressKey)) throw new TooManyAttempts();
     if (await this.limiter.hit(LIMITS.emailsPerAddress, emailKey(input.email))) return;
 
     const created = await createAccount(this.database.db, {

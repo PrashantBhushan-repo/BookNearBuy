@@ -1119,3 +1119,41 @@ Prometheus and Grafana watch the service: feed speed, list freshness, queues and
    site can learn about where they came from, and which header or attribute removes each.
 3. WhatsApp fetches `/r/<id>` to draw a link preview, Chrome prefetches it, and a parent with
    Global Privacy Control taps it. Which of the three are counted, which reach the seller, and why?
+
+## Stage N8 feature 1: client addresses, limits and security headers (2026-12-14)
+
+**Concepts**
+- **Reverse proxies and X-Forwarded-For.** Behind a proxy, the TCP peer is the proxy, so every
+  visitor looks like one address. The proxy adds the visitor's address to `X-Forwarded-For`,
+  but anyone can send that header too. Believe it only from proxies you run (`trustProxy` with
+  a list): Fastify walks the list from the right, skips trusted hops, and takes the first
+  untrusted address as the client.
+- **Keyed hashing (HMAC) for pseudonyms.** Hashing an IPv4 address alone hides nothing: there
+  are only 4 billion, so all can be tried. An HMAC with a secret salt cannot be reversed without
+  the salt; changing the salt daily and deleting it means old keys can never be linked back or
+  linked to each other.
+- **Content-Security-Policy with a nonce.** The page tells the browser which scripts may run:
+  only those carrying a random value generated for this response. Injected markup has no nonce,
+  so an XSS bug cannot run script. `'strict-dynamic'` lets trusted scripts load their own
+  chunks without listing every file.
+- **Defence in depth headers.** `nosniff` (no guessing file types), `frame-ancestors 'none'` /
+  `X-Frame-Options` (no clickjacking), `Referrer-Policy` (our URLs can hold a PIN code),
+  `Permissions-Policy` (no camera or microphone, location only for us), HSTS (HTTPS only).
+
+**Decisions and trade-offs**
+- One salt per day in Redis (limits hold across processes, keys unlinkable across days) against
+  a salt per process (simpler, but limits would split per process and reset on every restart).
+- Dedupe clicks per address and offer for an hour (a reload is not a second family) against
+  counting every click (simplest, easily inflated) or a cookie (would identify a browser).
+- A nonce CSP that makes every page dynamic (real XSS protection) against `'unsafe-inline'`
+  scripts with static pages (faster pages, but the CSP would stop almost nothing).
+- Inline styles allowed (Radix and Motion need style attributes; CSS cannot run script)
+  against hashing every style (impractical for styles that change at runtime).
+
+**Questions you should be able to answer**
+1. A visitor sends `X-Forwarded-For: 1.2.3.4` straight to the API, and again through the
+   website. Which address does `request.ip` hold in each case, and why?
+2. Why is `sha256(ip)` not anonymous, and what exactly about our key makes it impossible to tell
+   tomorrow which address today's key belonged to?
+3. A bug lets a book title containing `<img src=x onerror=alert(1)>` reach the page unescaped.
+   Which header stops the script, and which directive does the browser report?

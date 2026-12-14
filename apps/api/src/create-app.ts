@@ -18,6 +18,9 @@ export async function createApp(
 ): Promise<NestFastifyApplication> {
   const quiet = env.LOG_LEVEL === 'silent';
   const adapter = new FastifyAdapter({
+    // request.ip is the visitor, not the website server: believe X-Forwarded-For only from our
+    // own proxies (N8). Without this every visitor shared one address and one rate limit.
+    trustProxy: env.TRUSTED_PROXIES,
     logger: quiet
       ? false
       : {
@@ -77,6 +80,16 @@ export async function createApp(
       { parseAs: 'buffer', bodyLimit: 10 * 1024 * 1024 },
       (_request, body, done) => done(null, body),
     );
+  // Baseline headers on every API answer (N8): no MIME sniffing, never framed, and no referrer
+  // to anything the API links to. Routes may set their own on top (the redirect does).
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onRequest', async (_request, reply) => {
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('X-Frame-Options', 'DENY');
+      reply.header('Referrer-Policy', 'no-referrer');
+    });
   // Every response's time, labelled by route template (never the full URL) for Prometheus.
   const metrics = app.get(MetricsService);
   app

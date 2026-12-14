@@ -1,8 +1,9 @@
 # BookNearBuy: status
 
 ## Current stage
-**N7 (redirect and click tracking): built 2026-12-12** on `feature/n7-redirect-clicks`.
-F1 to F5, R1 to R7, N1 to N6 and feature A (book review tool) are done and merged into `main`.
+**N8 (hardening), feature 1 of 4: built 2026-12-14** on `feature/n8-hardening`: real client
+addresses, salted rate-limit keys, click limits, security headers. Plan in `docs/stages/N8.md`.
+F1 to F5, R1 to R7, N1 to N7 and feature A (book review tool) are done and merged into `main`.
 Shops and libraries can claim their place and list books with prices: one at a time, by
 uploading a .csv or .xlsx stock file, or from their own software through signed webhooks.
 Libraries, online sellers and rental services that publish a feed are read on a schedule.
@@ -103,6 +104,20 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose --profile monitoring up -d` | Also start Prometheus and Grafana |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-14 (N8 feature 1)
+- New tests: server 1 (`TRUSTED_PROXIES` default, ranges, bad value refused), API 6 (salted
+  keys: same all day and in every process, new tomorrow, salt kept two days, works without
+  Redis; redirect: one count per address and offer, X-Forwarded-For ignored from other senders,
+  no address readable in Redis, hourly limit still redirects; API security headers), e2e 2
+  (nonce CSP and headers on phone and desktop; an injected `onerror` handler is blocked).
+  `pnpm test` passes in all 9 packages; e2e 97 pass, 6 skipped (one desktop run had a timing
+  failure in the editor test that passed alone and in the next full run); lint, type-check,
+  format clean.
+- Live through the built website (port 3100) and API: three clicks on Crossword counted once;
+  experiment clicks through the website answered 204 (404 before); every header present.
+- Found by a test: a slow first Redis call made a process keep its own address salt all day,
+  splitting limits per process; a failed call is now retried after 30 s.
 
 ## Verified on 2026-12-12 (N7)
 - New tests: shared 10 (same-site check incl. look-alike hosts, destination fallbacks, directions
@@ -333,10 +348,16 @@ Then sign in and open http://localhost:3000/admin/review (also linked from the a
 - API and worker refuse to start when variables are missing or invalid.
 
 ## Known gaps
+- N8 feature 1: limits key on the address the website saw, so a school or family behind one
+  shared address (common on Indian mobile networks, which share addresses widely) shares one
+  limit; the limits are set high for that reason. The CSP allows inline styles (Radix and Motion
+  set style attributes). Every page is now rendered per request, because a nonce cannot be baked
+  into a page at build time. In production `TRUSTED_PROXIES` must list the website's and any
+  load balancer's private addresses, or every visitor again shares one address.
 - N7: clicks are counted, not visits or purchases: we cannot know whether the family went in or
   bought the book. Counting relies on browsers' Sec-Fetch headers, so a script that fakes them
-  could inflate a place's numbers; there is no per-address limit because the website's proxy
-  hides addresses from the API (rate limits and anomaly checks are for N8). Old browsers without
+  could inflate a place's numbers from many addresses (since N8, one address counts each offer
+  once an hour and at most 30 clicks an hour). Old browsers without
   Sec-Fetch (before Safari 16.4) are not counted. The portal's numbers are up to 5 minutes
   behind (the worker copies Redis every 5 minutes) and kept 400 days. A shop's link is used only
   on its own site, so a shop without a website on file always sends families to directions or

@@ -77,6 +77,44 @@ test('"/" jumps to the search field', async ({ page }, info) => {
   await expect(page.getByRole('searchbox', { name: 'Search books' }).first()).toBeFocused();
 });
 
+test('pages carry a nonce Content-Security-Policy and security headers (N8)', async ({ page }) => {
+  const response = await page.goto('/search?q=matilda');
+  const headers = response?.headers() ?? {};
+  const csp = headers['content-security-policy'] ?? '';
+  const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+  expect(nonce).toBeTruthy();
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).not.toContain('unsafe-eval');
+  expect(headers).toMatchObject({
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'same-origin',
+    'x-frame-options': 'DENY',
+  });
+  // A second page gets a different nonce: it cannot be guessed from an earlier one.
+  const again = await page.goto('/search?q=matilda');
+  expect(again?.headers()['content-security-policy']).not.toContain(nonce);
+
+  // Markup injected through a bug, with an inline event handler (the usual XSS), does not run
+  // its script: the browser reports a violation instead.
+  const result = await page.evaluate(async () => {
+    const blocked = new Promise<string>((resolve) =>
+      document.addEventListener('securitypolicyviolation', (event) =>
+        resolve(event.effectiveDirective),
+      ),
+    );
+    const holder = document.createElement('div');
+    holder.innerHTML = '<img src="/no-such-image.png" onerror="window.__injected = true">';
+    document.body.append(holder);
+    const directive = await Promise.race([
+      blocked,
+      new Promise<string>((resolve) => setTimeout(() => resolve('none'), 2_000)),
+    ]);
+    return { directive, ran: (window as unknown as { __injected?: boolean }).__injected === true };
+  });
+  expect(result.ran).toBe(false);
+  expect(result.directive).toMatch(/^script-src/);
+});
+
 test('the theme choice survives a reload', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');

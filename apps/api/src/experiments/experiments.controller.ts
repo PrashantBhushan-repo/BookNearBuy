@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { shelfClickSchema, type ExperimentResult } from '@booknearbuy/shared';
 import {
   Body,
@@ -15,6 +14,7 @@ import type { FastifyRequest } from 'fastify';
 import { EditorGuard } from '../admin/editor.guard.js';
 import { SameSiteGuard } from '../auth/guards.js';
 import { RateLimiter } from '../auth/rate-limiter.js';
+import { ClientAddresses } from '../common/client-addresses.js';
 import { validate } from '../common/validate.js';
 import { ExperimentsService } from './experiments.service.js';
 
@@ -30,6 +30,7 @@ export class ExperimentsController {
   constructor(
     @Inject(ExperimentsService) private readonly experiments: ExperimentsService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(ClientAddresses) private readonly addresses: ClientAddresses,
   ) {}
 
   /**
@@ -42,8 +43,7 @@ export class ExperimentsController {
   async click(@Body() body: unknown, @Req() request: FastifyRequest): Promise<void> {
     if (hasPrivacySignal(request)) return;
     const click = validate(shelfClickSchema, body);
-    const ipKey = createHash('sha256').update(request.ip).digest('hex').slice(0, 16);
-    if (await this.limiter.hit(PER_MINUTE, ipKey)) return;
+    if (await this.limiter.hit(PER_MINUTE, await this.addresses.keyFor(request))) return;
     await this.experiments.countClick(click);
   }
 }

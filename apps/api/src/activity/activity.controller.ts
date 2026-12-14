@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { ACTIVITY_STREAM, activityEventSchema } from '@booknearbuy/shared';
 import {
   Body,
@@ -15,6 +14,7 @@ import type { FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { SameSiteGuard } from '../auth/guards.js';
 import { RateLimiter } from '../auth/rate-limiter.js';
+import { ClientAddresses } from '../common/client-addresses.js';
 import { validate } from '../common/validate.js';
 import { REDIS } from '../infrastructure/infrastructure.module.js';
 
@@ -34,6 +34,7 @@ export class ActivityController {
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(ClientAddresses) private readonly addresses: ClientAddresses,
   ) {}
 
   @Post()
@@ -43,9 +44,8 @@ export class ActivityController {
     if (request.headers['sec-gpc'] === '1') return;
     const event = validate(activityEventSchema, body);
 
-    // The IP is hashed for the per-minute limit and forgotten when the minute ends.
-    const ipKey = createHash('sha256').update(request.ip).digest('hex').slice(0, 16);
-    if (await this.limiter.hit(PER_MINUTE, ipKey)) return;
+    // The address becomes a salted key for the per-minute limit, forgotten when it ends.
+    if (await this.limiter.hit(PER_MINUTE, await this.addresses.keyFor(request))) return;
 
     try {
       await this.redis.xadd(

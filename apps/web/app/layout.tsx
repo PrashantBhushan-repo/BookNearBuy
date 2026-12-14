@@ -1,6 +1,7 @@
 import '@booknearbuy/ui/fonts';
 import { themeInitScript } from '@booknearbuy/ui';
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { Providers } from '../components/providers';
 import { SiteFooter } from '../components/shell/site-footer';
@@ -20,12 +21,14 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // The Content-Security-Policy runs only scripts with this request's nonce (proxy.ts, N8).
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     // The theme script may set data-theme before React loads, so that attribute can differ.
     <html lang="en-IN" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="paper-grain flex min-h-dvh flex-col">
         <Providers>

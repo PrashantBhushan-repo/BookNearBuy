@@ -9,14 +9,23 @@ import { Controller, Get, Inject, Logger, Param, Query, Req, Res } from '@nestjs
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { RateLimiter } from '../auth/rate-limiter.js';
+import { ClientAddresses } from '../common/client-addresses.js';
 import { withTimeout } from '../common/with-timeout.js';
 import { API_ENV, DATABASE, REDIS } from '../infrastructure/infrastructure.module.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 
 const COUNT_TIMEOUT_MS = 200;
+/** One address counts at most this many clicks an hour; more are redirected, not counted. */
+export const OUTBOUND_PER_HOUR = { bucket: 'outbound', max: 30, windowSeconds: 3600 };
+/** The same address clicking the same offer again within this time is counted once. */
+export const OUTBOUND_REPEAT_SECONDS = 3600;
+export const outboundSeenKey = (addressKey: string, offerId: string) =>
+  `outbound-seen:${addressKey}:${offerId}`;
 const BOTS = /bot|crawl|spider|slurp|preview|fetch|monitor|curl|wget|python|headless/i;
 
-export type CountDecision = 'counted' | 'privacy' | 'prefetch' | 'not-a-click' | 'bot';
+export type CountDecision =
+  'counted' | 'privacy' | 'prefetch' | 'not-a-click' | 'bot' | 'repeat' | 'limit';
 
 /**
  * Whether a request is a person clicking a link on our own pages, the only thing we count.
@@ -49,6 +58,8 @@ export class RedirectController {
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(API_ENV) private readonly env: ApiEnv,
     @Inject(MetricsService) private readonly metrics: MetricsService,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(ClientAddresses) private readonly addresses: ClientAddresses,
   ) {}
 
   /** GET /r/7f0c…?to=directions → 302 to the destination. */
@@ -76,7 +87,8 @@ export class RedirectController {
     const target = { offerUrl: offer.url, provider: offer.provider };
     const action = (to.success ? to.data.to : undefined) ?? defaultAction(target);
     const destination = outboundDestination(target, action);
-    const decision = countDecision(request.method, request.headers);
+    let decision = countDecision(request.method, request.headers);
+    if (decision === 'counted') decision = await this.abuseCheck(request, offer.id);
     if (decision === 'counted') {
       await this.count({ providerId: offer.providerId, editionId: offer.editionId, action });
     }
@@ -91,6 +103,29 @@ export class RedirectController {
   /** Our own paths become absolute on the website; other sites' addresses stay as they are. */
   private onSite(href: string): string {
     return href.startsWith('/') ? new URL(href, this.env.APP_URL).toString() : href;
+  }
+
+  /**
+   * A shop's numbers should be families, not reloads or scripts (N8): the same address and
+   * offer count once an hour, and one address at most OUTBOUND_PER_HOUR times. The address is
+   * only a salted key that changes daily. If Redis cannot answer, the click is counted.
+   */
+  private async abuseCheck(
+    request: FastifyRequest,
+    offerId: string,
+  ): Promise<'counted' | 'repeat' | 'limit'> {
+    try {
+      const key = await this.addresses.keyFor(request);
+      const first = await withTimeout(
+        this.redis.set(outboundSeenKey(key, offerId), '1', 'EX', OUTBOUND_REPEAT_SECONDS, 'NX'),
+        COUNT_TIMEOUT_MS,
+      );
+      if (first === null) return 'repeat';
+      return (await this.limiter.hit(OUTBOUND_PER_HOUR, key)) ? 'limit' : 'counted';
+    } catch (error) {
+      this.logger.warn(`Click limits not checked: ${(error as Error).message}`);
+      return 'counted';
+    }
   }
 
   /** A count that cannot be recorded never holds up the family. */
