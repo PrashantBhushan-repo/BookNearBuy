@@ -24,7 +24,8 @@ import type { StartedRedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/create-app.js';
-import { countDecision } from '../src/redirect/redirect.controller.js';
+import { ClientAddresses } from '../src/common/client-addresses.js';
+import { countDecision, OUTBOUND_PER_HOUR } from '../src/redirect/redirect.controller.js';
 
 const MATILDA = '9780141365466';
 const APP_URL = 'http://localhost:3000';
@@ -211,5 +212,45 @@ describe('GET /api/v1/r/:offerId', () => {
       .find((l) => l.startsWith('booknearbuy_outbound_redirects_total{action="website"'));
     expect(line).toContain('destination="offer-page"');
     expect(metrics.body).not.toContain(shopId);
+  });
+
+  const from = (address: string, remoteAddress = '127.0.0.1') =>
+    app.inject({
+      method: 'GET',
+      url: `/api/v1/r/${must(offers.library)}`,
+      headers: { ...CLICK, 'x-forwarded-for': address },
+      remoteAddress,
+    });
+  const directions = () => `${shopId}|${editionId}|directions`;
+
+  it('counts an address once per offer an hour, believing X-Forwarded-For only from our proxy (N8)', async () => {
+    await from('198.51.100.1');
+    await from('198.51.100.1'); // a reload, or a second tap
+    await from('198.51.100.2'); // another family
+    // Not our proxy: its X-Forwarded-For is ignored, so inventing addresses makes no new families.
+    await from('198.51.100.3', '203.0.113.9');
+    await from('198.51.100.4', '203.0.113.9');
+    expect(await todayCounts()).toEqual({ [directions()]: '3' });
+    // Nothing in Redis holds an address in readable form.
+    const keys = await redis.keys('*');
+    expect(keys.join(' ')).not.toMatch(/198\.51|203\.0/);
+  });
+
+  it('stops counting, but still redirects, past the hourly limit of one address', async () => {
+    const addresses = app.get(ClientAddresses, { strict: false });
+    const key = await addresses.keyFor({ ip: '198.51.100.7' });
+    await redis.set(`rate:${OUTBOUND_PER_HOUR.bucket}:${key}`, OUTBOUND_PER_HOUR.max, 'EX', 3600);
+    const response = await from('198.51.100.7');
+    expect(response.statusCode).toBe(302);
+    expect(await todayCounts()).toEqual({});
+  });
+
+  it('sends baseline security headers on every answer', async () => {
+    const health = await app.inject({ method: 'GET', url: '/api/v1/health' });
+    expect(health.headers).toMatchObject({
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer',
+    });
   });
 });

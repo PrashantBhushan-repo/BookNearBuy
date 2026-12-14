@@ -8,12 +8,39 @@ const rootEnvFile = fileURLToPath(new URL('../../.env', import.meta.url));
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
 const nextConfig: NextConfig = {
+  // No "X-Powered-By: Next.js": it only tells attackers which version to try (N8).
+  poweredByHeader: false,
   // The workspace root, so Next resolves the shared packages and does not guess.
   turbopack: { root: fileURLToPath(new URL('../..', import.meta.url)) },
   // The design system ships TypeScript source; Next compiles it with the app.
   transpilePackages: ['@booknearbuy/ui'],
   // Covers are served from our own storage through the API, on this site's own address, so
   // the browser never loads an image from another site and the API stays private.
+  // Security headers on every response (N8). The Content-Security-Policy is set per page in
+  // proxy.ts, because it carries a fresh nonce.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // Our addresses can hold a family's PIN code or point: other sites never see them.
+          { key: 'Referrer-Policy', value: 'same-origin' },
+          // Location only for our own pages (the location chip and the portal); nothing else.
+          {
+            key: 'Permissions-Policy',
+            value:
+              'geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()',
+          },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          ...(process.env.NODE_ENV === 'production'
+            ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+            : []),
+        ],
+      },
+    ];
+  },
   async rewrites() {
     const api = process.env.API_URL ?? 'http://127.0.0.1:3001';
     return [
@@ -25,6 +52,8 @@ const nextConfig: NextConfig = {
       { source: '/api/v1/children/:path*', destination: `${api}/api/v1/children/:path*` },
       { source: '/api/v1/account/:path*', destination: `${api}/api/v1/account/:path*` },
       { source: '/api/v1/activity', destination: `${api}/api/v1/activity` },
+      // Clicks on shelves in an experiment (R7); only the experiment and variant are sent.
+      { source: '/api/v1/experiments/clicks', destination: `${api}/api/v1/experiments/clicks` },
       // The location chip turns a PIN code into a point (no other data is passed).
       {
         source: '/api/v1/locations/pincode/:pincode',

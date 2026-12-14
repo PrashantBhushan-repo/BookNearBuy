@@ -8,6 +8,7 @@ import { ChildrenController } from './children.controller.js';
 import { AuthService } from './auth.service.js';
 import { SameSiteGuard, SessionGuard } from './guards.js';
 import { RateLimiter } from './rate-limiter.js';
+import { ClientAddresses } from '../common/client-addresses.js';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { RateLimiter } from './rate-limiter.js';
     ),
   ],
   controllers: [AuthController, ChildrenController, AccountController],
-  providers: [AuthService, RateLimiter, SameSiteGuard, SessionGuard],
+  providers: [AuthService, RateLimiter, ClientAddresses, SameSiteGuard, SessionGuard],
   exports: [SessionGuard],
 })
 export class AuthModule {}

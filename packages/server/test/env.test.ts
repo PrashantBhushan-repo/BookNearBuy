@@ -56,6 +56,16 @@ describe('loadEnv', () => {
     expect(problems[1]).toMatch(/^API_PORT/);
   });
 
+  it('believes only our own proxies: loopback by default, IPs or ranges when set (N8)', () => {
+    expect(loadEnv(apiEnvSchema, valid).TRUSTED_PROXIES).toEqual(['127.0.0.1', '::1']);
+    expect(
+      loadEnv(apiEnvSchema, { ...valid, TRUSTED_PROXIES: '10.0.0.0/8, fd00::/8' }).TRUSTED_PROXIES,
+    ).toEqual(['10.0.0.0/8', 'fd00::/8']);
+    expect(() => loadEnv(apiEnvSchema, { ...valid, TRUSTED_PROXIES: 'everyone' })).toThrow(
+      EnvValidationError,
+    );
+  });
+
   it('refuses a short admin token', () => {
     expect(problemsFor({ ...valid, ADMIN_API_TOKEN: 'secret' })).toEqual([
       'ADMIN_API_TOKEN: must be at least 24 characters',

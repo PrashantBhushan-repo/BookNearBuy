@@ -50,6 +50,31 @@ export const apiEnvSchema = baseEnvSchema.extend({
     )
     .pipe(z.array(z.url())),
   /**
+   * Addresses of the proxies in front of the API whose X-Forwarded-For header is believed:
+   * IPs or CIDR ranges, comma-separated. Locally the website's rewrites run on this machine
+   * (loopback). In production, the website's and load balancer's private network. Any other
+   * sender's X-Forwarded-For is ignored, so a visitor cannot pick their own address.
+   */
+  TRUSTED_PROXIES: z
+    .string()
+    .default('127.0.0.1,::1')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    )
+    .pipe(
+      z.array(
+        z
+          .string()
+          .regex(
+            /^[0-9a-f.:]+(\/\d{1,3})?$/i,
+            'must be an IP address or CIDR range, e.g. 10.0.0.0/8',
+          ),
+      ),
+    ),
+  /**
    * When set, GET /api/v1/metrics needs `Authorization: Bearer <METRICS_TOKEN>` (Prometheus sends
    * it). Leave empty locally, where only Prometheus on this machine can reach the API.
    */
