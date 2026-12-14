@@ -93,6 +93,43 @@ describe('fetchFeedPage', () => {
     );
     expect((await fails(fetchFeedPage('ftp://example.com/x', options))).message).toMatch(/http/);
   });
+
+  it('connects to exactly the address it checked: one lookup, no second answer (N8)', async () => {
+    const port = new URL(base).port;
+    // A name that does not exist in real DNS: the connection can only reach the server through
+    // our lookup, so this proves the socket uses the address we resolved and nothing else.
+    let calls = 0;
+    const pinned = { ...options, resolve: async () => (calls++, ['127.0.0.1']) };
+    expect(await fetchFeedPage(`http://feeds.test.invalid:${port}/feed`, pinned)).toMatchObject({
+      status: 'ok',
+    });
+    expect(calls).toBe(1);
+
+    // The check happens inside the connection: a private answer there is refused, and the
+    // name is asked once, so no later answer can differ from the one that was checked.
+    let asked = 0;
+    const strict = {
+      ...options,
+      allowPrivate: false,
+      resolve: async () => (asked++, ['127.0.0.1']),
+    };
+    const error = await fails(fetchFeedPage(`http://feeds.test.invalid:${port}/feed`, strict));
+    expect(error.message).toMatch(/private/);
+    expect(error.retryable).toBe(false);
+    expect(asked).toBe(1);
+  });
+
+  it('says a name that cannot be found is worth retrying', async () => {
+    const missing = {
+      ...options,
+      resolve: async () => {
+        throw new Error('ENOTFOUND');
+      },
+    };
+    const error = await fails(fetchFeedPage('http://feeds.test.invalid/x', missing));
+    expect(error.message).toMatch(/Could not find/);
+    expect(error.retryable).toBe(true);
+  });
 });
 
 describe('feed formats', () => {

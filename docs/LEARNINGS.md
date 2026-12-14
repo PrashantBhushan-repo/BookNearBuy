@@ -1207,3 +1207,31 @@ more trips. So a trip counts only 3 views, fades with a 14-day half-life, and th
    tomorrow which address today's key belonged to?
 3. A bug lets a book title containing `<img src=x onerror=alert(1)>` reach the page unescaped.
    Which header stops the script, and which directive does the browser report?
+
+## Stage N8 feature 2: feeds fetched from the checked address (2026-12-14)
+
+**Concepts**
+- **Time-of-check to time-of-use (TOCTOU).** A check is only as good as the gap between it and
+  the action. Resolving a feed's name to check it, then letting the HTTP client resolve it again
+  to connect, leaves a gap that someone controlling the DNS answers can use.
+- **DNS rebinding.** A server answers a public address to the first question and a private one
+  (`169.254.169.254`, `10.x`) to the next, with a very short TTL. Our worker would then read an
+  internal service on the attacker's behalf (server-side request forgery).
+- **Pinning by owning the lookup.** Node's sockets accept a `lookup` function. Doing the check
+  inside it means one answer is resolved, checked and connected to, with nothing in between.
+  A host written as an IP never calls `lookup`, so it is checked separately.
+
+**Decisions and trade-offs**
+- undici's own `fetch` and `Agent` from the package (one version, so `dispatcher` is supported)
+  against Node's built-in `fetch` with a separately installed `Agent` (two copies of undici that
+  may disagree).
+- A connection pool per page (simple, nothing shared between feeds) against one shared pool (keeps
+  connections alive between pages, but its lookup would have to serve every feed's rules).
+
+**Questions you should be able to answer**
+1. The feed `https://feeds.example.com` answers `93.184.216.34` the first time and `10.0.0.5` a
+   second later. What did the old code connect to, and what does the new code do?
+2. Why does `http://10.0.0.5/feed` need its own check, when every other address is checked in
+   `lookup`?
+3. The test uses a name that does not exist in real DNS. Why does the request reaching the test
+   server prove that the connection used our checked answer?
