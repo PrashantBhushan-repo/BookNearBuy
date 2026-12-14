@@ -141,6 +141,11 @@ async function summaryWhere(db: Db, condition: SQL): Promise<BookSummary | null>
 }
 
 async function editionsOf(db: Db, workId: string): Promise<Edition[]> {
+  return editionsWhere(db, eq(schema.editions.workId, workId));
+}
+
+/** Editions matching `condition`, newest first, each with its stored cover if it has one. */
+async function editionsWhere(db: Db, condition: SQL): Promise<Edition[]> {
   const rows = await db
     .select({ edition: schema.editions, cover: schema.covers })
     .from(schema.editions)
@@ -148,7 +153,7 @@ async function editionsOf(db: Db, workId: string): Promise<Edition[]> {
       schema.covers,
       sql`${schema.covers.editionId} = ${schema.editions.id} and ${schema.covers.status} = 'stored'`,
     )
-    .where(eq(schema.editions.workId, workId))
+    .where(condition)
     .orderBy(sql`${schema.editions.publishedYear} desc nulls last`);
   return rows.map(({ edition, cover }) => ({
     id: edition.id,
@@ -169,22 +174,43 @@ async function editionsOf(db: Db, workId: string): Promise<Edition[]> {
 }
 
 /** Everything the book page shows, or null when there is no such book. */
+interface DetailRow extends SummaryRow {
+  subtitle: string | null;
+  subjects: string[];
+  age_source: BookDetail['ageSource'];
+  school_subject: string | null;
+  first_published: number | null;
+  source: string;
+  source_url: string | null;
+  fetched_at: Date;
+}
+
+/**
+ * The book page's data in one round trip (N8): the card and the work's own columns in one query,
+ * the editions in a second sent at the same time. It was three queries in a row, and under load
+ * each request held a pool connection three times as long as it needed.
+ */
 export async function getBookBySlug(db: Db, slug: string): Promise<BookDetail | null> {
-  const summary = await summaryWhere(db, sql`w.slug = ${slug}`);
-  if (!summary) return null;
-  const [work] = await db.select().from(schema.works).where(eq(schema.works.id, summary.id));
-  if (!work) return null;
+  const [result, editions] = await Promise.all([
+    db.execute<DetailRow>(sql`
+      ${summarySelect(sql`, w.subtitle, w.subjects, w.age_source, w.school_subject,
+        w.first_published, w.source, w.source_url, w.fetched_at`)}
+      where w.slug = ${slug} limit 1`),
+    editionsWhere(db, sql`${schema.editions.workId} = (select id from works where slug = ${slug})`),
+  ]);
+  const row = result.rows[0];
+  if (!row) return null;
   return {
-    ...summary,
-    subtitle: work.subtitle,
-    subjects: work.subjects,
-    ageSource: work.ageSource as BookDetail['ageSource'],
-    schoolSubject: work.schoolSubject,
-    firstPublished: work.firstPublished,
-    source: work.source,
-    sourceUrl: work.sourceUrl,
-    fetchedAt: work.fetchedAt.toISOString(),
-    editions: await editionsOf(db, work.id),
+    ...toSummary(row),
+    subtitle: row.subtitle,
+    subjects: row.subjects,
+    ageSource: row.age_source,
+    schoolSubject: row.school_subject,
+    firstPublished: row.first_published,
+    source: row.source,
+    sourceUrl: row.source_url,
+    fetchedAt: new Date(row.fetched_at).toISOString(),
+    editions,
   };
 }
 

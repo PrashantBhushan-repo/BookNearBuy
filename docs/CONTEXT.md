@@ -101,7 +101,7 @@ PostgreSQL for nearly all data.
 - [x] N6 Ranking engine and compare page
 - [x] N7 Redirect and click tracking (built 2026-12-12)
 - [x] R8 Local availability in recommendations (built 2026-12-14)
-- [ ] N8 Hardening
+- [x] N8 Hardening (built 2026-12-14)
 - [ ] L1 Deployment
 - [ ] L2 Portfolio polish
 
@@ -241,4 +241,7 @@ This refines (does not remove) the architecture rule "no scraping of sites whose
 - 2026-12-14: N8 started, split into 4 features (docs/stages/N8.md). Feature 1: the API trusts
   X-Forwarded-For only from TRUSTED_PROXIES (before, every visitor shared the website's address
   and one rate limit), daily-salted address keys, click limits, CSP with nonce and security
-  headers; experiment clicks from the website were getting 404 since R7 (fixed).
+  headers; experiment clicks from the website were getting 404 since R7 (fixed). Feature 2: feeds
+  connect only to the checked address (DNS rebinding). Feature 3: JSON logs, request ids,
+  OpenTelemetry website → API → worker with redaction, Jaeger locally. Feature 4: `pnpm
+  load-test`, every p95 target met; book details cut from three queries to one round trip.

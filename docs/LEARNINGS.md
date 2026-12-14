@@ -1286,3 +1286,40 @@ coloured text), with nothing to say which lines belonged to the same visit.
    and what would silently happen if it were imported normally?
 3. A new library adds `http.request.header.referer` to its spans. Does our redaction catch it?
    What would you change, and how would you test it?
+
+## Stage N8 feature 4: load test and measured numbers (2026-12-14)
+
+**Concepts**
+- *Percentiles, not averages.* p95 is the time 95 of 100 answers beat; the slowest 5 are the
+  families who give up. An average hides them. p99 shows how bad the tail gets.
+- *Closed-loop load.* autocannon keeps N connections busy: each sends its next request when the
+  last answer arrives. Raising N past what the server can do raises latency, not throughput;
+  that knee (book details: about 820 a second here) is the capacity.
+- *Cache hit vs miss.* A cache makes repeated work cheap, so a test that repeats inputs measures
+  the cache. Each path that has a cache is measured both ways, with inputs the cache has never
+  seen for the miss.
+- *Connection pool.* `pg` keeps 10 connections by default. A request that makes three queries in
+  a row holds one three times; with 50 requests in flight, most wait for a connection rather
+  than for Postgres (each query ran in under half a millisecond).
+- *Round trips.* Two independent queries sent with `Promise.all` cost one network wait, not two.
+
+**Decisions and trade-offs**
+- Targets written down before measuring, with the setup they hold for (one laptop, Docker), so
+  the numbers can be compared after deployment (L1) instead of argued about.
+- autocannon (a Node.js library) over k6: no extra runtime, scenarios written in the same
+  language; it reports p97.5 but not p95, so the script times answers itself.
+- Fixed book details by shaping the queries rather than adding a cache: a cache would be faster
+  still, but a book hidden by an editor (adult content) must disappear at once, and caching it
+  would need invalidation for a path already well inside its target.
+- The pool size was left at 10: raising it moves the queue into Postgres, which has to share
+  its CPU with the API on this laptop. Worth revisiting on a real server.
+- The load test reads ISBNs with offers from the database (no public route lists them) and sends
+  `Sec-GPC: 1` with redirects, so a load test never pollutes the click counts places see.
+
+**Questions to answer**
+1. Before the fix book details served about 650 a second at 20 and at 50 connections. What does a
+   flat throughput with rising latency tell you, and where would you look first?
+2. A second run of the uncached-search scenario came out four times faster than the first. What
+   happened, and how do you make a "cache miss" test stay a miss?
+3. Tracing every request cut throughput by about a quarter. What would you set in production,
+   and what do you lose by sampling?
