@@ -1,12 +1,12 @@
 # BookNearBuy: status
 
 ## Current stage
-**N8 (hardening), features 1 to 3 of 4: built 2026-12-14**. Merged: real client addresses,
-salted rate-limit keys, click limits, security headers (1); feed connections only to the address
-that was checked (2). Feature 3 (`feature/n8-tracing`): one JSON log format, request ids and
-OpenTelemetry traces from the website through the API to the worker. Plan in
-`docs/stages/N8.md`. F1 to F5, R1 to R8, N1 to N7 and feature A (book review tool) are done and
-merged into `main`.
+**N8 (hardening): built 2026-12-14**, in four features: real client addresses, salted
+rate-limit keys, click limits and security headers (1); feed connections only to the address
+that was checked (2); one JSON log format, request ids and OpenTelemetry traces from the website
+through the API to the worker (3); a load test with p95 targets, all met (4, on
+`feature/n8-load-test`). Plan and numbers in `docs/stages/N8.md`. F1 to F5, R1 to R8, N1 to N7 and feature A (book review tool) are done and
+merged into `main`. Left: L1 (deployment), L2 (portfolio polish).
 Shops and libraries can claim their place and list books with prices: one at a time, by
 uploading a .csv or .xlsx stock file, or from their own software through signed webhooks.
 Libraries, online sellers and rental services that publish a feed are read on a schedule.
@@ -102,6 +102,7 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | `pnpm lint`, `pnpm typecheck`, `pnpm build` | Checks and production build |
 | `pnpm format` | Prettier |
 | `pnpm e2e` | Playwright + axe on every page (build the web app first); screenshots in `apps/web/e2e/screenshots/` |
+| `pnpm load-test` | p50/p95/p99 for search, book details, compare, redirect and the book page against the running API (3001) and built website (3100); `--only <name>`, `--duration`, `--connections` |
 | `pnpm catalogue <command>` | Start and watch catalogue imports (see above) |
 | `pnpm mock:partners` | Fake library, online seller and rental feeds on port 4010 (see `services/mock-partners/README.md`) |
 | `pnpm catalogue:ncert-csv` | Rebuild the NCERT CSV from NCERT's site (one request) |
@@ -111,6 +112,14 @@ pnpm catalogue places           # imports PIN codes, then places, through the wo
 | `pnpm infra:up`, `pnpm infra:down` | Start or stop containers (data is kept) |
 | `docker compose --profile monitoring up -d` | Also start Prometheus, Grafana and Jaeger |
 | `docker compose down -v` | Stop and **delete all local data** |
+
+## Verified on 2026-12-14 (N8 feature 4)
+- Load test, 20 connections, 20 s per path, production builds: every p95 target met, zero
+  errors (table in `docs/stages/N8.md`). Search p95 12 ms cached, 92 ms uncached; book details
+  36 ms; compare 8 ms; redirect 19 ms; book page through the website 343 ms.
+- Book details now take one round trip: p95 at 50 connections 112 → 92 ms; same answers.
+- Tests: server 104/104, API catalogue, review and search 31/31 after the query change.
+- Known gap: 25 local offers on 9 editions, so compare mostly measures empty answers.
 
 ## Verified on 2026-12-14 (N8 feature 3)
 - New tests: shared 4 (paths, URLs, span attributes and names cleaned; request ids), server 5
