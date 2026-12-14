@@ -40,7 +40,13 @@ export function LocationChip({ className }: { className?: string }) {
     setOpen(false);
     // On the places list and book pages the results depend on the point: load them again.
     if (pathname === '/places') router.push(placesHref(next));
-    else if (pathname.startsWith('/books/'))
+    // Book pages compare offers from the point (N6); home and a child's shelves show what is
+    // nearby (R8). Each is drawn on the server, so the point goes in the address.
+    else if (
+      pathname === '/' ||
+      pathname.startsWith('/books/') ||
+      pathname.startsWith('/account/children/')
+    )
       router.replace(withOrigin(pathname, window.location.search, next), { scroll: false });
   };
 

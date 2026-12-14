@@ -58,8 +58,8 @@ export const providerDetailSchema = providerSummarySchema.extend({
 });
 export type ProviderDetail = z.infer<typeof providerDetailSchema>;
 
-const latitude = z.coerce.number().min(6).max(38); // India, with a margin
-const longitude = z.coerce.number().min(68).max(98);
+export const latitude = z.coerce.number().min(6).max(38); // India, with a margin
+export const longitude = z.coerce.number().min(68).max(98);
 
 export const nearbyQuerySchema = z.object({
   lat: latitude.transform(roundCoordinate),

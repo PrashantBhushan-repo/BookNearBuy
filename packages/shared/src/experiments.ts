@@ -20,6 +20,17 @@ export const EXPERIMENTS = {
     control: 'r2',
     started: '2026-12-11',
   },
+  'local-boost': {
+    title: 'Shelves: nearby books lifted or not',
+    question:
+      'When a family has told us where they are, do they open more books from a shelf when ' +
+      'books on a shelf within 5 km are lifted up to 3 places?',
+    // Every list shelf except "Popular", which has its own experiment. One variant per page.
+    shelf: 'picked, interest and language shelves',
+    variants: ['off', 'on'],
+    control: 'off',
+    started: '2026-12-14',
+  },
 } as const;
 
 export type ExperimentName = keyof typeof EXPERIMENTS;
